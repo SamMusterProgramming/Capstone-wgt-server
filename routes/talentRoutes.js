@@ -34,7 +34,7 @@ import {
    joinStageOrQueueFirstPerformance, resignContestantFromStage, 
    toggleFavouriteStage
   } from '../controllers/talentController.js';
-import { addComment, deleteComment, flagPost, getPostById, getStageVoterEntry, getUserStageLikerEntry, LikePost, toggleStagePostLike, toggleStagePostVote, votePost } from '../controllers/postController.js';
+import { addComment, createStageFeed, deleteComment, deleteStageFeed, flagPost, getPostById, getStageFeeds, getStageVoterEntry, getUserStageLikerEntry, LikePost, toggleStagePostLike, toggleStagePostVote, votePost } from '../controllers/postController.js';
 
 const route = express.Router();
 
@@ -72,8 +72,15 @@ route.get('/post/:id',protect,getPostById)
 
 route.get('/like/entry/',protect,getUserStageLikerEntry)
 route.post('/likes/',protect,toggleStagePostLike)
+
 route.get('/votes/entry/',protect,getStageVoterEntry)
 route.post('/votes/',protect,toggleStagePostVote )
+
+route.post("/feeds/",protect, getStageFeeds);
+route.post("/feed/create/", protect, createStageFeed);
+route.post("/feed/delete/", protect, deleteStageFeed);
+
+
 route.post('/flags/:id',protect,flagPost)
 
 // comments , add , delete , update , replies

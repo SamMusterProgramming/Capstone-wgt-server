@@ -37,6 +37,11 @@ const contestantSchema = new mongoose.Schema({
     default: 0,
   },
 
+  feedCount :{
+    type: Number,
+    default: 0,
+  },
+
   createdAt: {
     type: Date,
     default: Date.now,

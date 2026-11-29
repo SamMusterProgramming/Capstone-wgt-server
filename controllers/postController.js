@@ -6,6 +6,9 @@ import { emitVotesNotification } from "./notificationController.js"
 import StagePostVoteModel from "../models/stage/stagePost/stagePostVote.js"
 import stageModel from "../models/stage.js"
 import stagePostLikeModel from "../models/stage/stagePost/stagePostLike.js"
+import feedByPostId from "../redisCash/stages/feedByPostId.js"
+import StageFeedModel from "../models/stage/stagePost/stagePostFeed.js"
+import redis from "../config/redis.js"
 
 
 
@@ -327,6 +330,260 @@ export const toggleStagePostVote = async (req, res) => {
     });
   }
 };
+
+// feed stage contestant 
+
+export const getStageFeeds = async (req, res) => {
+  try {
+    const { stage_id, post_id } = req.query;
+    const {
+      page = 1,
+      limit = 15,
+    } = req.body;
+
+    if (
+      !mongoose.Types.ObjectId.isValid(stage_id) ||
+      !mongoose.Types.ObjectId.isValid(post_id)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid stage_id or post_id",
+      });
+    }
+
+    const result = await feedByPostId(
+      post_id,
+      {
+        page,
+        limit,
+      }
+    );
+
+    return res.status(200).json({
+      success: true,
+      ...result,
+    });
+
+  } catch (error) {
+    console.error("getStageFeeds error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to retrieve contestant feeds",
+    });
+  }
+};
+
+
+export const createStageFeed = async (req, res) => {
+  const session = await mongoose.startSession();
+
+  try {
+    const { stage_id, post_id } = req.query;
+    const { feeder_id, feedContent } = req.body;
+
+    // -----------------------------
+    // VALIDATE IDS
+    // -----------------------------
+
+    if (
+      !mongoose.Types.ObjectId.isValid(stage_id) ||
+      !mongoose.Types.ObjectId.isValid(post_id) ||
+      !mongoose.Types.ObjectId.isValid(feeder_id)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid stage_id, post_id, or feeder_id",
+      });
+    }
+
+    // -----------------------------
+    // VALIDATE CONTENT
+    // -----------------------------
+
+    if (
+      typeof feedContent !== "string" ||
+      !feedContent.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Feed content is required",
+      });
+    }
+
+    if (feedContent.trim().length > 2000) {
+      return res.status(400).json({
+        success: false,
+        message: "Feed content cannot exceed 2000 characters",
+      });
+    }
+
+    // -----------------------------
+    // CREATE FEED + INCREMENT COUNT
+    // -----------------------------
+
+    let newFeed;
+
+    await session.withTransaction(async () => {
+      // Ensure the contestant exists in this stage
+      const updatedStage = await stageModel.findOneAndUpdate(
+        {
+          _id: stage_id,
+          "contestants._id": post_id,
+        },
+        {
+          $inc: {
+            "contestants.$.feedCount": 1,
+          },
+        },
+        {
+          new: true,
+          session,
+          projection: {
+            "contestants._id": 1,
+          },
+        }
+      );
+
+      if (!updatedStage) {
+        throw new Error("Contestant not found in this stage");
+      }
+
+      const [createdFeed] = await StageFeedModel.create(
+        [
+          {
+            stage_id,
+            post_id,
+            feeder_id,
+            content: feedContent.trim(),
+          },
+        ],
+        { session }
+      );
+
+      newFeed = createdFeed;
+    });
+
+    await redis.incr(`feed:post:${post_id}:version`);
+
+    return res.status(201).json(newFeed);
+
+  } catch (error) {
+    console.error("createStageFeed error:", error);
+
+    return res.status(
+      error.message === "Contestant not found in this stage" ? 404 : 500
+    ).json({
+      success: false,
+      message: error.message || "Failed to create feed",
+    });
+
+  } finally {
+    await session.endSession();
+  }
+};
+
+
+
+
+
+export const deleteStageFeed = async (req, res) => {
+  const session = await mongoose.startSession();
+
+  try {
+    const { stage_id, post_id, feed_id } = req.query;
+    const { feeder_id } = req.body;
+   console.log(stage_id, post_id, feed_id)
+    // -----------------------------
+    // VALIDATE IDS
+    // -----------------------------
+
+    if (
+      !mongoose.Types.ObjectId.isValid(stage_id) ||
+      !mongoose.Types.ObjectId.isValid(post_id) ||
+      !mongoose.Types.ObjectId.isValid(feed_id) ||
+      !mongoose.Types.ObjectId.isValid(feeder_id)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid stage_id, post_id, feed_id, or feeder_id",
+      });
+    }
+
+    // -----------------------------
+    // DELETE FEED + DECREMENT COUNT
+    // -----------------------------
+
+    let deletedFeed;
+
+    await session.withTransaction(async () => {
+
+      // Find and delete the feed belonging to this feeder
+      deletedFeed = await StageFeedModel.findOneAndDelete(
+        {
+          _id: feed_id,
+          stage_id,
+          post_id,
+          feeder_id,
+        },
+        { session }
+      );
+
+      if (!deletedFeed) {
+        throw new Error("Feed not found or unauthorized");
+      }
+
+      // Decrement contestant feed count
+      const updatedStage = await stageModel.findOneAndUpdate(
+        {
+          _id: stage_id,
+          "contestants._id": post_id,
+        },
+        {
+          $inc: {
+            "contestants.$.feedCount": -1,
+          },
+        },
+        {
+          new: true,
+          session,
+          projection: {
+            "contestants._id": 1,
+          },
+        }
+      );
+
+      if (!updatedStage) {
+        throw new Error("Contestant not found in this stage");
+      }
+    });
+
+    // -----------------------------
+    // INVALIDATE FEED CACHE
+    // -----------------------------
+    await redis.incr(`feed:post:${post_id}:version`);
+    return res.status(200).json( deletedFeed );
+  } catch (error) {
+    console.error("deleteStageFeed error:", error);
+
+    return res.status(
+      error.message === "Feed not found or unauthorized" ||
+      error.message === "Contestant not found in this stage"
+        ? 404
+        : 500
+    ).json({
+      success: false,
+      message: error.message || "Failed to delete feed",
+    });
+
+  } finally {
+    await session.endSession();
+  }
+};
+
+
+
+
 
 
 export const votePost = async(req,res)=>{
