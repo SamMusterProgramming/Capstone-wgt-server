@@ -11,212 +11,11 @@ import followerModel from "../models/followers.js";
 import { COUNTRY_REGIONS } from "../utilities/data.js";
 import hotStages from "../redisCash/stages/hotStages.js";
 import trendingStages from "../redisCash/stages/trendingStages.js";
-import favouriteStages from "../redisCash/stages/favouriteStages.js";
 import stageById from "../redisCash/stages/stageById.js";
 import stageModel from "../models/stage.js";
 import regionalStages from "../redisCash/stages/regionalStages.js";
 import userFriends from "../redisCash/users/userFriends.js";
 import userFollowers from "../redisCash/users/userFollowers.js";
-
-
-//aggregation 
-export const generateTalentStage = async (name, region , isUpdated = false) => {
-    const cacheKey = `stage:${name}:${region}`;
-    if(!isUpdated){
-        const cachedStage = await redis.get(cacheKey);
-        if (cachedStage) {
-          return cachedStage;
-      }
-    }
-    const result = await talentModel.aggregate([
-      {
-        $match: {
-          name,
-          region
-        }
-      },
-      // LOOKUP ALL USERS ONCE
-      {
-        $lookup: {
-          from: "users",
-          localField: "contestants.user_id",
-          foreignField: "_id",
-          as: "contestantUsers"
-        }
-      },
-      {
-        $lookup: {
-          from: "users",
-          localField: "queue.user_id",
-          foreignField: "_id",
-          as: "queueUsers"
-        }
-      },
-      {
-        $lookup: {
-          from: "users",
-          localField: "eliminations.user_id",
-          foreignField: "_id",
-          as: "eliminationUsers"
-        }
-      },
-      // SAFE MAPPER FUNCTION (contestants)
-      {
-        $addFields: {
-          // -------- CONTESTANTS --------
-          contestants: {
-            $map: {
-              input: "$contestants",
-              as: "contestant",
-              in: {
-                $let: {
-                  vars: {
-                    matchedUser: {
-                      $arrayElemAt: [
-                        {
-                          $filter: {
-                            input: "$contestantUsers",
-                            as: "user",
-                            cond: {
-                              $eq: ["$$user._id", "$$contestant.user_id"]
-                            }
-                          }
-                        },
-                        0
-                      ]
-                    }
-                  },
-  
-                  in: {
-                    _id: "$$contestant._id",
-                    user_id: "$$contestant.user_id",
-                    performances: "$$contestant.performances",
-                    votes: "$$contestant.votes",
-                    likes: "$$contestant.likes",
-                    rank: "$$contestant.rank",
-                    createdAt: "$$contestant.createdAt",
-                    name: "$$matchedUser.name",
-                    profileImage: "$$matchedUser.profileImage",
-                    coverImage: "$$matchedUser.coverImage",
-                    country: "$$matchedUser.country",
-                    city: "$$matchedUser.city",
-                    state: "$$matchedUser.state"
-                  }
-                }
-              }
-            }
-          },
-  
-         // -------- QUEUE --------
-            queue: {
-                $map: {
-                input: "$queue",
-                as: "q",
-                in: {
-                    $let: {
-                    vars: {
-                        matchedUser: {
-                        $arrayElemAt: [
-                            {
-                            $filter: {
-                                input: "$queueUsers",
-                                as: "user",
-                                cond: {
-                                $eq: ["$$user._id", "$$q.user_id"]
-                                }
-                            }
-                            },
-                            0
-                        ]
-                        }
-                    },
-            
-                    in: {
-                        _id: "$$q._id",
-                        user_id: "$$q.user_id",
-                        performances: "$$q.performances",
-                        votes: "$$q.votes",
-                        likes: "$$q.likes",
-                        rank: "$$q.rank",
-                        createdAt: "$$q.createdAt",
-                        name: "$$matchedUser.name",
-                        profileImage: "$$matchedUser.profileImage",
-                        coverImage: "$$matchedUser.coverImage",
-                        country: "$$matchedUser.country",
-                        city: "$$matchedUser.city",
-                        state: "$$matchedUser.state"
-                    }
-                    }
-                }
-                }
-            },
-  
-          // -------- ELIMINATIONS --------
-            eliminations: {
-                $map: {
-                input: "$eliminations",
-                as: "e",
-                in: {
-                    $let: {
-                    vars: {
-                        matchedUser: {
-                        $arrayElemAt: [
-                            {
-                            $filter: {
-                                input: "$eliminationUsers",
-                                as: "user",
-                                cond: {
-                                $eq: ["$$user._id", "$$e.user_id"]
-                                }
-                            }
-                            },
-                            0
-                        ]
-                        }
-                    },
-            
-                    in: {
-                        _id: "$$e._id",
-                        user_id: "$$e.user_id",
-                        performances: "$$e.performances",
-                        votes: "$$e.votes",
-                        likes: "$$e.likes",
-                        rank: "$$e.rank",
-                        createdAt: "$$e.createdAt",
-                        name: "$$matchedUser.name",
-                        profileImage: "$$matchedUser.profileImage",
-                        coverImage: "$$matchedUser.coverImage",
-                        country: "$$matchedUser.country",
-                        city: "$$matchedUser.city",
-                        state: "$$matchedUser.state"
-                    }
-                    }
-                }
-                }
-            },
-  
-        }
-      },
-      // CLEANUP
-      {
-        $project: {
-          contestantUsers: 0,
-          queueUsers: 0,
-          eliminationUsers: 0
-        }
-      }
-  
-    ]);
-    await redis.set(
-      cacheKey,
-      result[0],
-      {
-         ex: 12
-      }
-   );
-    return result[0];
-
-  };
 
 
 
@@ -346,8 +145,8 @@ export const createTalentStage =  async(req,res)=>{
    }
     // await talent.save()
     await t.save()
-    const talent = await generateTalentStage(TalentName, regionName , true )
-    res.json(talent)   
+    // const talent = await generateTalentStage(TalentName, regionName , true )
+    res.json({})   
 }
 
 /// stages 
@@ -388,34 +187,10 @@ export const getAllStages = async(req,res)=> {
     return res.json(stages).status(200)
   }
 
-  // get stages where a user is hero , participatant , queued , eliminiated 
-  
-// export const getUserContestantInStage = async(req,res)=>{
-//     const user_id = req.params.id
-//     let userTalents = await stageModel.find({
-//       $or: [
-//         {  
-//           'contestants.user_id':  user_id
-//           }, 
-//         {  
-//           'queue.user_id': user_id
-//           }, 
-//         {  
-//           'eliminations.user_id': user_id             
-//           }
-//       ]
-//      });
-//     userTalents = userTalents.filter(t => t.contestants.length !== 0)
-//     res.json(userTalents)
-// }
-
-
-
-
+// get stages where a user is hero , participatant , queued , eliminiated 
 export const getUserContestantInStage = async (req, res) => {
   try {
     const user_id = req.params.id;
-
     // Validate user ID
     if (!mongoose.Types.ObjectId.isValid(user_id)) {
       return res.status(400).json({
@@ -424,8 +199,6 @@ export const getUserContestantInStage = async (req, res) => {
     }
 
     const userObjectId = new mongoose.Types.ObjectId(user_id);
-
-  
     const userStages = await stageModel
       .find({
         $or: [
@@ -448,10 +221,8 @@ export const getUserContestantInStage = async (req, res) => {
       )
     );
 
-    // Remove any stages that may have been deleted
-    const result = aggregatedStages.filter(Boolean);
 
-    return res.json(result);
+    return res.json(aggregatedStages);
 
   } catch (error) {
     console.error("getUserContestantInStage error:", error);
@@ -504,54 +275,81 @@ export const getTrendingStages = async(req,res)=>{
   export const getFavouriteStages = async (req, res) => {
     try {
       const userId = req.params.id;
-      const favourites = await favouriteStages(userId , true)
-      return res.status(200).json(favourites);
+  
+      const favourite = await favouriteModel
+        .findOne({ user_id: userId })
+  
+      if (!favourite?.favourites?.length) {
+        return res.status(200).json([]);
+      }
+  
+      const stages = await Promise.all(
+        favourite.favourites.map((stageId) =>
+          stageById(stageId.toString(), false)
+        )
+      );
+  
+      return res.status(200).json(
+        stages
+      );
     } catch (error) {
-      console.error(error);
+      console.error("Get favourite stages error:", error);
       return res.status(500).json({ message: "Server error" });
     }
-  }
+  };
 
   
-  export const toggleFavouriteStage = async(req,res)=> {
-    const userId = req.params.id;
-    const talentRoomId = new mongoose.Types.ObjectId(
-                          req.body.talentRoom_id
-                         );
-    let favourite = await favouriteModel.findOne(
-        {user_id:userId } 
-    )
-    if(!favourite)  {
-        await favouriteModel.create({
-            user_id:userId,
-            favourites:[talentRoomId]
-        } 
-        )
-        const favourites = await favouriteStages(userId , true)
-        return res.json(favourites)
-    }
-    const exists =
-      favourite.favourites.some(
-        (id) =>
-          id.toString() ===
-          talentRoomId.toString()
-      );
-    if (exists) {
-      favourite.favourites =
-        favourite.favourites.filter(
-          (id) =>
-            id.toString() !==
-            talentRoomId.toString()
+  export const toggleFavouriteStage = async (req, res) => {
+    try {
+      const userId = req.params.id;
+      const { stage_id } = req.body;
+     
+      const stageId = new mongoose.Types.ObjectId(stage_id);
+      let favourite = await favouriteModel.findOne({ user_id: userId });
+      if (!favourite) {
+        favourite = await favouriteModel.create({
+          user_id: userId,
+          favourites: [stageId],
+        });
+      } else {
+        const exists = favourite.favourites.some(
+          (id) => id.toString() ===  stageId.toString()
         );
-    } else {
-      favourite.favourites.push(
-        talentRoomId
+        if (exists) {
+          await favouriteModel.updateOne(
+            { user_id: userId },
+            { $pull: { favourites: stageId } }
+          );
+          favourite.favourites = favourite.favourites.filter(f => f._id.toString() !== stageId.toString())
+        } else {
+          if (favourite.favourites.length >= 20) {
+            return res.status(400).json({
+              message: "You can only have 20 favourite stages",
+            });
+          }
+  
+          await favouriteModel.updateOne(
+            { user_id: userId },
+            { $addToSet: { favourites: stageId } }
+          );
+          favourite.favourites.push(stageId)
+        }
+      }
+  
+      // const favourites = await favouriteStages(userId, true);
+     
+      const favourites = await Promise.all(
+        favourite.favourites.map((stageId) =>
+          stageById(stageId.toString(), false)
+        )
       );
+      
+      return res.status(200).json(favourites);
+    } catch (error) {
+      console.error("Toggle favourite error:", error);
+      return res.status(500).json({ message: "Something went wrong" });
     }
-    await favourite.save()
-    const favourites = await favouriteStages(userId , true)
-    return res.json(favourites).status(200)
-  }
+  };
 
 
 
@@ -566,7 +364,7 @@ export const getTrendingStages = async(req,res)=>{
         city,
         country,
         channel,
-        // room_id,
+        // stage_id,
         videoFileName,
         videoFileId,
         thumbnailFileName,
@@ -701,17 +499,17 @@ export const getTrendingStages = async(req,res)=>{
 
       await talent.save();
 
-      const newPostData =
-      new talentPostDataModel({
-        post_id: contestant._id,
-        owner_id:user_id,
-        room_id:stage_id,
-        likes: [],
-        votes: [],
-        flags: [],
-        comments: [],
-      });
-      await newPostData.save();
+      // const newPostData =
+      // new talentPostDataModel({
+      //   post_id: contestant._id,
+      //   owner_id:user_id,
+      //   stage_id:stage_id,
+      //   likes: [],
+      //   votes: [],
+      //   flags: [],
+      //   comments: [],
+      // });
+      // await newPostData.save();
 
       if (hasJoined) {
               const friends = await userFriends(user_id)?.users
@@ -940,7 +738,7 @@ export const getTrendingStages = async(req,res)=>{
         //   content: {
         //     sender_id:
         //       queuedContestant.user_id.toString(),
-        //     talentRoom_id: room_id,
+        //     stage_id: stage_id,
         //     talentName:
         //       talentRoom.name,
         //     region:
@@ -986,10 +784,10 @@ export const getTrendingStages = async(req,res)=>{
   }
 
   export const deleteContestantFromQueue = async(req,res)=>{
-    const room_id = req.params.id;
+    const stage_id = req.params.id;
     const user_id = req.body.user_id;
     const post_id = req.body.post_id;
-    const talentRoom = await stageModel.findById(room_id)
+    const talentRoom = await stageModel.findById(stage_id)
     if(!talentRoom) return res.json("expired")
     const deletedContestant = talentRoom.queue.find(c => c.user_id.toString() == user_id)
     talentRoom.queue = talentRoom.queue.filter(u => u.user_id.toString() !== user_id)
@@ -1020,7 +818,7 @@ export const getTrendingStages = async(req,res)=>{
     await talentRoom.save()
     const structuredTalent =
         await stageById(
-          room_id,
+          stage_id,
           true
         );
     return res
@@ -1032,10 +830,10 @@ export const getTrendingStages = async(req,res)=>{
 
 
    export const deleteContestantFromEliminations =   async(req,res)=>{
-    const room_id = req.params.id;
+    const stage_id = req.params.id;
     const user_id = req.body.user_id;
     const post_id = req.body.post_id;
-    const talentRoom = await stageModel.findById(room_id)
+    const talentRoom = await stageModel.findById(stage_id)
     if(!talentRoom) return res.json("expired")
     const deletedContestant = talentRoom.eliminations.find(c => c.user_id.toString() == user_id)
     talentRoom.eliminations = talentRoom.eliminations.filter(u => u.user_id.toString() !== user_id)
@@ -1065,7 +863,7 @@ export const getTrendingStages = async(req,res)=>{
     await talentRoom.save()
    
     const stage = await stageById(
-      room_id,
+      stage_id,
       true
     );
     return res
@@ -1200,11 +998,11 @@ res.json(structuredTalent)
 
 
 export const deleteUserPerformanceStage = async(req,res)=>{
-    const room_id = req.params.id;
+    const stage_id = req.params.id;
     const user_id = req.body.user_id;
     const post_id = req.body.post_id;
     const performanceToDelete = req.body.performanceToDelete
-    const talentRoom = await stageModel.findById(room_id)
+    const talentRoom = await stageModel.findById(stage_id)
     if(!talentRoom) return res.json("expired")
     const contestant = talentRoom.contestants.find(c => c.user_id.toString() == user_id)
     contestant.performances = contestant.performances.filter(p => p.video.fileId !== performanceToDelete.video.fileId)
@@ -1230,7 +1028,7 @@ export const deleteUserPerformanceStage = async(req,res)=>{
     await Promise.all(filesToDelete);
     const structuredStage =
     await stageById(
-        room_id,
+        stage_id,
         true
       );  
     return res   
@@ -1240,11 +1038,11 @@ export const deleteUserPerformanceStage = async(req,res)=>{
 
 
 export const deleteUserPerformanceQueue = async(req,res)=>{
-    const room_id = req.params.id;
+    const stage_id = req.params.id;
     const user_id = req.body.user_id;
     const post_id = req.body.post_id;
     const performanceToDelete = req.body.performanceToDelete
-    const talentRoom = await stageModel.findById(room_id)
+    const talentRoom = await stageModel.findById(stage_id)
     if(!talentRoom) return res.json("expired")
     const contestant = talentRoom.queue.find(c => c.user_id.toString() == user_id)
     contestant.performances = contestant.performances.filter(p => p.video.fileId !== performanceToDelete.video.fileId)
@@ -1270,7 +1068,7 @@ export const deleteUserPerformanceQueue = async(req,res)=>{
     await Promise.all(filesToDelete);
     const structuredTalent =
              await stageById(
-                            room_id,
+                            stage_id,
                             true
                             );
     return res
@@ -1279,10 +1077,10 @@ export const deleteUserPerformanceQueue = async(req,res)=>{
    }
 
 export const getEliminatedUserBackToQueue = async(req,res)=>{
-    const room_id = req.params.id;
+    const stage_id = req.params.id;
     const user_id = req.body.user_id;
     const post_id = req.body.post_id;
-    const talentRoom = await stageModel.findById(room_id)
+    const talentRoom = await stageModel.findById(stage_id)
     if(!talentRoom) return res.json("expired")
     const contestant = talentRoom.eliminations.find(c => c.user_id.toString() == user_id)
     talentRoom.eliminations = talentRoom.eliminations.filter(u => u.user_id.toString() !== user_id)
@@ -1292,7 +1090,7 @@ export const getEliminatedUserBackToQueue = async(req,res)=>{
     await talentRoom.save()
     const structuredTalent =
     await stageById(
-        room_id,
+        stage_id,
         true
       );
     return res
