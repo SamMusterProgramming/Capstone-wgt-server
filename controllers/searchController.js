@@ -1,4 +1,5 @@
 import arenaModel from "../models/arena.js";
+import stageModel from "../models/stage.js";
 import talentModel from "../models/talent.js";
 import userModel from "../models/users.js";
 import arenaById from "../redisCash/arenas/arenaById.js";
@@ -129,7 +130,7 @@ const filter = {
 const [stages, total] =
     await Promise.all([
 
-    talentModel.find(filter)
+    stageModel.find(filter)
         .sort({
         createdAt: -1,
         })
@@ -137,7 +138,7 @@ const [stages, total] =
         .limit(limit)
         .lean(),
 
-    talentModel.countDocuments(filter),
+    stageModel.countDocuments(filter),
 
     ]);
 
@@ -195,7 +196,7 @@ export const searchSuggestions = async (req, res) => {
           .limit(Number(limit))
           .lean(),
   
-        talentModel.find({
+        stageModel.find({
           $or: [
             { name: regex },
             { talentType: regex },
