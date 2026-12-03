@@ -11,7 +11,7 @@ import {
    getAllStages, getEliminatedUserBackToQueue, getFavouriteStages, getHotStages, getStageById, getStagesByRegion, getTrendingStages, getUserContestantInStage, 
    joinStageOrQueueFirstPerformance, resignContestantFromStage, 
    toggleFavouriteStage
-  } from '../controllers/talentController.js';
+  } from '../controllers/stageController.js';
 import {  createStageFeed, deleteStageFeed, flagPost, getPostById, getStageFeeds, getStageVoterEntry, getUserStageLikerEntry, LikePost, 
   toggleStagePostLike, toggleStagePostVote } from '../controllers/postController.js';
 

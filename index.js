@@ -7,7 +7,7 @@ import bodyParser from 'body-parser';
 import connectDB from './db.js';
 import userRoute from './routes/userRoutes.js';
 import challengeRoute from './routes/challengeRoutes.js';
-import talentRoute from './routes/talentRoutes.js';
+import stageRoute from './routes/stageRoutes.js';
 import arenaRoute from './routes/arenaRoutes.js';
 
 import B2 from 'backblaze-b2';
@@ -34,7 +34,7 @@ app.use('/static', express.static('public'))
 app.use(express.json())
 app.use('/users',userRoute)
 app.use('/challenges',challengeRoute)
-app.use('/talents',talentRoute)
+app.use('/talents',stageRoute)
 app.use('/arenas' , arenaRoute)
 app.use(validateRequestNetwork)
 // app.set("trust proxy", true);

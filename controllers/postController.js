@@ -8,6 +8,7 @@ import stagePostLikeModel from "../models/stage/stagePost/stagePostLike.js"
 import feedByPostId from "../redisCash/stages/feedByPostId.js"
 import StageFeedModel from "../models/stage/stagePost/stagePostFeed.js"
 import redis from "../config/redis.js"
+import stageById from "../redisCash/stages/stageById.js"
 
 
 
@@ -256,8 +257,8 @@ export const toggleStagePostVote = async (req, res) => {
         { _id: stage_id, "contestants._id": post_id },
         { $inc: { "contestants.$.voteCount": 1 } }
       );
-
-      return res.status(201).json(newVote);
+      const stage = await stageById(stage_id , true)
+      return res.status(201).json(stage);
     }
 
     // CASE 2: Remove existing vote
@@ -270,7 +271,9 @@ export const toggleStagePostVote = async (req, res) => {
         { _id: stage_id, "contestants._id": post_id },
         { $inc: { "contestants.$.voteCount": -1 } }
       );
-      return res.status(200).json(null);
+
+      const stage = await stageById(stage_id , true)
+      return res.status(200).json(stage);
     }
 
     // CASE 3: Change vote
@@ -302,7 +305,8 @@ export const toggleStagePostVote = async (req, res) => {
       { $inc: { "contestants.$.voteCount": 1 } }
     );
 
-    return res.status(200).json(updatedVote);
+    const stage = await stageById(stage_id , true)
+    return res.status(200).json(stage);
 
   } catch (error) {
     console.error("Toggle stage post vote error:", error);

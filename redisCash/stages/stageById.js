@@ -302,6 +302,19 @@ export const stageById = async (stageId, refreshCache = false) => {
 
     const result = stages[0];
 
+    result.contestants = result.contestants
+        .sort((a, b) => {
+          const voteDifference = (b.voteCount || 0) - (a.voteCount || 0);
+
+          if (voteDifference !== 0) return voteDifference;
+
+          return (b.likeCount || 0) - (a.likeCount || 0);
+        })
+        .map((contestant, index) => ({
+          ...contestant,
+          rank: index + 1,
+        }));
+
     // -----------------------------
     // SAVE TO REDIS
     // -----------------------------
