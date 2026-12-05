@@ -1,6 +1,5 @@
 
 import mongoose from "mongoose";
-import followerModel from "../models/followers.js";
 import userFollowers from "../redisCash/users/userFollowers.js";
 import userFollowings from "../redisCash/users/userFollowings.js";
 import FollowModal from "../models/follow.js";

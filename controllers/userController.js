@@ -1,12 +1,10 @@
 import redis from "../config/redis.js"
-import friendModel from "../models/friends.js"
 import notificationModel from "../models/notifications.js"
 import talentModel from "../models/talent.js"
 import userModel from "../models/users.js"
 import userProfile from "../redisCash/users/userProfile.js"
 import { deleteFileFromB2_Public, getPublicUrlFromB2, getUploadPrivateUrl, getUploadPublicUrl } from "../utilities/blackBlazeb2.js"
 import { broadcastNotification } from "./notificationController.js"
-import getUserProfile from "../service/users/getUserProfile.js";
 
 
 
@@ -166,9 +164,7 @@ export const deleteUserById = async(req,res)=>{ // delete single user by _id
           ],
         }
       );
-      let findFriend = await friendModel.findOne({ user_id: userId });
-      findFriend.profile_img = cdnUrl ; 
-      await findFriend.save()
+
       await updateUserProfileRedis(updatedUser)
       return res.json(updatedUser);
     } catch (err) {
@@ -202,9 +198,7 @@ export const deleteUserById = async(req,res)=>{ // delete single user by _id
         },
         { new: true }
       );
-      let findFriend = await friendModel.findOne({ user_id: userId });
-      findFriend.cover_img = cdnUrl ; 
-      await findFriend.save()
+
       if (!updatedUser) {
         return res.status(404).json({ error: "User not found" });
       }

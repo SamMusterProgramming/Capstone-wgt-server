@@ -2,23 +2,19 @@
 
 import express from 'express';
 import userModel from '../models/users.js';
-import session from 'express-session';
 import { ObjectId } from 'mongodb';
-import { users, challenges } from '../utilities/data.js';
 import followerModel from '../models/followers.js';
-import friendModel from '../models/friends.js';
 import notificationModel from '../models/notifications.js';
-import jwt from 'jsonwebtoken';
-import B2 from 'backblaze-b2';
-import dotenv from 'dotenv';
-import b2 from '../B2.js' 
+import dotenv from 'dotenv'; 
 
-import { addPushToken, anonymouslogin, deletePushToken, getMe, googleLogin, login, signup } from '../controllers/authController.js';
+import { addPushToken, anonymouslogin, deletePushToken, getAnonymousUsers, getMe, googleLogin, login, prototypeSignup, signup } from '../controllers/authController.js';
 import { protect } from '../middleware/jwtProtect.js';
 
 import { acceptRequest, cancelRequest, denyRequest, friendRequest, getFriendList, getFriendRequestsReceived, getFriendshipStatus, unfriendRequest } from '../controllers/friendController.js';
 import { followingRequest, followshipStatus, getFollowers, getFollowings, removeFollower, unfollowingRequest } from '../controllers/followController.js';
-import { deleteNotificationById, deleteUserById, getUploadImageUrl, getUploadVideoUrl, getUserById, getUserNotificationsByUserId, saveCoverImage, saveProfileImage, shareWithFriends, updateNotificationById, updateUserInfoById, updateUserProfileRedis } from '../controllers/userController.js';
+import { deleteNotificationById, deleteUserById, getUploadImageUrl, getUploadVideoUrl,
+         getUserById, getUserNotificationsByUserId, saveCoverImage, saveProfileImage, shareWithFriends, 
+         updateNotificationById, updateUserInfoById } from '../controllers/userController.js';
 import { getNotifications } from '../controllers/notificationController.js';
 import { deepSearch, searchSuggestions } from '../controllers/searchController.js';
 // import admin from '../service/firebase.js';
@@ -33,7 +29,10 @@ route.post("/auth/login", login);
 route.post("/auth/signup", signup);
 route.get("/auth/me", protect, getMe);
 route.post("/auth/google", googleLogin);
+
+route.post("/auth/prototype", prototypeSignup);
 route.post("/auth/anonymous", anonymouslogin);
+route.get("/auth/generate/anonymous", getAnonymousUsers);
 
 //expoPush token
 route.post("/pushexpotoken", addPushToken);
@@ -56,7 +55,7 @@ route.post('/friends/accept/',protect,acceptRequest);
 route.post('/friends/deny/',protect,denyRequest);
 
 route.post('/friends/unfriend/', protect , unfriendRequest)
-route.get('/friends/list/:id',protect,validateMongoObjectId,getFriendList)
+route.get('/friends/list/:id',protect,getFriendList)
 route.get('/friendship/status/',protect,getFriendshipStatus)
 route.get('/friendRequests/received/:id',protect,getFriendRequestsReceived)
 
@@ -67,8 +66,8 @@ route.patch('/unfollowing/',protect, unfollowingRequest)
 route.post('/removeFollower/',protect, removeFollower)
 route.get("/followship/status/" , protect ,followshipStatus)
 
-route.get('/followers/:id',protect,validateMongoObjectId,getFollowers)
-route.get('/followings/:id',protect,validateMongoObjectId,getFollowings)
+route.get('/followers/:id',protect,getFollowers)
+route.get('/followings/:id',protect,getFollowings)
 
 
 // user notification
@@ -108,22 +107,6 @@ function validateMongoObjectId(req,res,next) {
     next()
     }    
 
-       
-  // challenge  get user by Id
-    // route.get('/user/:id',protect,validateMongoObjectId, async(req,res)=>{ 
-    //   const userId = req.params.id
-    //   const user = await userModel.findById(userId)
-    //   if(!user) return res.json({error:"cant find the user"}).status(404)
-    //   res.status(200).json(user)
-    // })
-
-//********************************* search for users */
-
-route.get('/find/search',protect,async(req,res)=>{
-  const { name } = req.query;
-  const users = await userModel.find({ name: { $regex: name, $options: 'i' } }); 
-  res.json({users:users})
-})   
 
 
 

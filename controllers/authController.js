@@ -15,176 +15,89 @@ import redis from "../config/redis.js";
 import FollowModal from "../models/follow.js";
 
 import getUserProfile from "../service/users/getUserProfile.js";
-import migrateStages from "../script/migrateStages.js";
-import cacheAllStages from "../redisCash/stages/cacheAllStages.js";
 
 
 
+// prototype anonymous  sign-up
 
-const migrateFollowersToFollow = async () => {
+export const prototypeSignup = async (req, res) => {
   try {
-    console.log("Starting follower migration...");
+    console.log("prototype here")
+    const { token, form } = req.body;
+    const decoded = await admin.auth().verifyIdToken(token);
+    const { uid, email } = decoded;
+    const normalizedEmail = email.toLowerCase();
+    const existingUser = await userModel.findOne({
+      email: normalizedEmail,
+    });
+    if (existingUser) {
+      return res.status(409).json({
+        message: "User already exists.",
+        color: "red",
+      });
+    }
+    // Mark the existing Firebase account as verified
+    await admin.auth().updateUser(uid, {
+      emailVerified: true,
+    });
+    // Create MongoDB profile
+    await userModel.create({
+      uid,
+      email: normalizedEmail,
+      username: normalizedEmail.split("@")[0],
+      email_verified: true,
+      name: form.name,
+      providers: ["anonymous"],
+      profileImage: {
+        fileId: null,
+        fileName: null,
+        publicUrl:
+          "https://cdn.challenmemey.com/file/challengify-Images/avatar/avatar.png",
+      },
+      coverImage: {
+        fileId: null,
+        fileName: null,
+        publicUrl:
+        "https://cdn.challenmemey.com/file/challengify-Images/avatar/cover.webp"
+      },
+    });
 
-    const oldDocuments = await followerModel
-      .find({})
-      .select({
-        user_id: 1,
-        followers: 1,
-        followings: 1,
+    return res.status(201).json({
+      message: "Prototype account created successfully.",
+      color: "lightgreen",
+    });
+
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({
+      message: "Prototype signup failed.",
+      color: "red",
+    });
+  }
+};
+
+
+export const getAnonymousUsers = async (req, res) => {
+  try {
+    const users = await userModel
+      .find({
+        providers: "anonymous",
       })
+      .select(
+        "_id name email username profileImage uid providers"
+      )
+      .sort({ createdAt: -1 })
       .lean();
 
-    console.log(
-      `Found ${oldDocuments.length} old follower documents`
+    return res.status(200).json(
+      users
     );
-
-    const operations = [];
-
-    for (const document of oldDocuments) {
-      const userId = document.user_id;
-
-      if (!userId) {
-        continue;
-      }
-
-      /*
-       * =====================================================
-       * FOLLOWERS
-       *
-       * If A is in user.followers:
-       *
-       * A follows user
-       *
-       * followerId  = A
-       * followingId = user
-       * =====================================================
-       */
-
-      for (const followerId of document.followers || []) {
-        if (!followerId) {
-          continue;
-        }
-
-        operations.push({
-          updateOne: {
-            filter: {
-              followerId,
-              followingId: userId,
-            },
-
-            update: {
-              $setOnInsert: {
-                followerId,
-                followingId: userId,
-              },
-            },
-
-            upsert: true,
-          },
-        });
-      }
-
-      /*
-       * =====================================================
-       * FOLLOWINGS
-       *
-       * If X is in user.followings:
-       *
-       * user follows X
-       *
-       * followerId  = user
-       * followingId = X
-       * =====================================================
-       */
-
-      for (const followingId of document.followings || []) {
-        if (!followingId) {
-          continue;
-        }
-
-        operations.push({
-          updateOne: {
-            filter: {
-              followerId: userId,
-              followingId,
-            },
-
-            update: {
-              $setOnInsert: {
-                followerId: userId,
-                followingId,
-              },
-            },
-
-            upsert: true,
-          },
-        });
-      }
-    }
-
-    console.log(
-      `Prepared ${operations.length} follow relationships`
-    );
-
-    /*
-     * =====================================================
-     * WRITE IN BATCHES
-     *
-     * Don't send hundreds of thousands of operations
-     * in one gigantic bulkWrite.
-     * =====================================================
-     */
-
-    const BATCH_SIZE = 1000;
-
-    let inserted = 0;
-    let processed = 0;
-
-    for (
-      let i = 0;
-      i < operations.length;
-      i += BATCH_SIZE
-    ) {
-      const batch = operations.slice(
-        i,
-        i + BATCH_SIZE
-      );
-
-      const result =
-        await FollowModal.bulkWrite(
-          batch,
-          {
-            ordered: false,
-          }
-        );
-
-      inserted +=
-        result.upsertedCount || 0;
-
-      processed += batch.length;
-
-      console.log(
-        `Processed ${processed}/${operations.length}`
-      );
-    }
-
-    console.log(
-      `Migration complete. Created ${inserted} follow relationships.`
-    );
-
-    return {
-      oldDocuments: oldDocuments.length,
-      relationshipsProcessed: operations.length,
-      relationshipsCreated: inserted,
-    };
-
   } catch (error) {
-    console.error(
-      "Follower migration error:",
-      error
-    );
+    console.log("Get anonymous users error:", error);
 
-    throw error;
+    return res.status(500).json({
+      message: "Failed to retrieve anonymous users.",
+    });
   }
 };
 
@@ -252,13 +165,14 @@ export const signup = async (req, res) => {
       res.status(500).json({ message: "Signup failed" });
     }
   };
+
   
   // ---------------- LOGIN ----------------
   export const login = async (req, res) => {
     try {
       const { token } = req.body;
       const decoded = await admin.auth().verifyIdToken(token);
-      const { uid, email } = decoded;
+      const { uid , email } = decoded;
       const user = await userModel.findOne({ email : email.toLowerCase() });
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -268,10 +182,11 @@ export const signup = async (req, res) => {
           message: "Please login using Google",
         });
       }
+
       user.email_verified = true ;
       user.uid = uid;
       await user.save()
-      await ensureUserRelations(user);
+      // await ensureUserRelations(user);
       await updateUserProfileRedis(user)
       const jwtToken = generateToken(user);
       res.json({
@@ -282,6 +197,8 @@ export const signup = async (req, res) => {
       res.status(500).json({ message: "Login failed" });
     }
   };
+
+
 
   //********************** anynomousLogin ************************/
 
@@ -298,7 +215,7 @@ export const signup = async (req, res) => {
       user.email_verified = true ;
       user.uid = uid;
       await user.save()
-      await ensureUserRelations(user);
+      // await ensureUserRelations(user);
       await updateUserProfileRedis(user)
       const jwtToken =  generateToken(user);
       res.json({
@@ -312,7 +229,9 @@ export const signup = async (req, res) => {
     }
   };
 
-//******************** google login  */
+
+
+//******************** google login  ****************************/
 
 export const googleLogin = async (req, res) => {
     try {

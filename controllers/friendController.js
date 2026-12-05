@@ -643,363 +643,291 @@ export const getFriendshipStatus = async (req, res) => {
 
 //old code here
 
-export const generateFriends = async(user_id) => {
-    const result = await friendModel.aggregate([
-        {
-          $match: { user_id: user_id }
-        },
+// export const generateFriends = async(user_id) => {
+//     const result = await friendModel.aggregate([
+//         {
+//           $match: { user_id: user_id }
+//         },
       
-        // FRIENDS
-        {
-          $lookup: {
-            from: "users",
-            localField: "friends",
-            foreignField: "_id",
-            as: "friends"
-          }
-        },
+//         // FRIENDS
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "friends",
+//             foreignField: "_id",
+//             as: "friends"
+//           }
+//         },
       
-        // FRIEND REQUEST SENT
-        {
-          $lookup: {
-            from: "users",
-            localField: "friend_requests_sent",
-            foreignField: "_id",
-            as: "friend_requests_sent"
-          }
-        },
+//         // FRIEND REQUEST SENT
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "friend_requests_sent",
+//             foreignField: "_id",
+//             as: "friend_requests_sent"
+//           }
+//         },
       
-        // FRIEND REQUEST RECEIVED
-        {
-          $lookup: {
-            from: "users",
-            localField: "friend_requests_received",
-            foreignField: "_id",
-            as: "friend_requests_received"
-          }
-        },
+//         // FRIEND REQUEST RECEIVED
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "friend_requests_received",
+//             foreignField: "_id",
+//             as: "friend_requests_received"
+//           }
+//         },
       
-        // OPTIONAL: clean output
-        {
-          $project: {
-            user_id: 1,
-            friends: {
-              _id: 1,
-              name: 1,
-              profileImage: 1,
-              coverImage: 1
-            },
-            friend_requests_sent: {
-              _id: 1,
-              name: 1,
-              profileImage : 1,
-              coverImage: 1
-            },
-            friend_requests_received: {
-              _id: 1,
-              name: 1,
-              profileImage: 1,
-              coverImage: 1
-            }
-          }
-        }
-      ]);
-      return result[0];
-}
+//         // OPTIONAL: clean output
+//         {
+//           $project: {
+//             user_id: 1,
+//             friends: {
+//               _id: 1,
+//               name: 1,
+//               profileImage: 1,
+//               coverImage: 1
+//             },
+//             friend_requests_sent: {
+//               _id: 1,
+//               name: 1,
+//               profileImage : 1,
+//               coverImage: 1
+//             },
+//             friend_requests_received: {
+//               _id: 1,
+//               name: 1,
+//               profileImage: 1,
+//               coverImage: 1
+//             }
+//           }
+//         }
+//       ]);
+//       return result[0];
+// }
 
-export const friendRequest1 = 
-  async (req, res) => {
-    try {
-      const senderId =   new mongoose.Types.ObjectId(req.params.id);
-      const receiverId = new mongoose.Types.ObjectId(req.body._id);
+// export const friendRequest1 = 
+//   async (req, res) => {
+//     try {
+//       const senderId =   new mongoose.Types.ObjectId(req.params.id);
+//       const receiverId = new mongoose.Types.ObjectId(req.body._id);
       
-      // 1. Prevent duplicate request
-      const alreadySent = await friendModel.findOne({
-        user_id: senderId,
-        friend_requests_sent: receiverId
-      });
+//       // 1. Prevent duplicate request
+//       const alreadySent = await friendModel.findOne({
+//         user_id: senderId,
+//         friend_requests_sent: receiverId
+//       });
 
-      if (alreadySent) {
-        return res.status(400).json({ message: "Request already exists" });
-      }
+//       if (alreadySent) {
+//         return res.status(400).json({ message: "Request already exists" });
+//       }
 
-      // 2. Update receiver (incoming request)
-      const receiver = await friendModel.findOneAndUpdate(
-        { user_id: receiverId },
-        {
-          $addToSet: {
-            friend_requests_received: senderId
-          }
-        },
-        { new: true }
-      );
+//       // 2. Update receiver (incoming request)
+//       const receiver = await friendModel.findOneAndUpdate(
+//         { user_id: receiverId },
+//         {
+//           $addToSet: {
+//             friend_requests_received: senderId
+//           }
+//         },
+//         { new: true }
+//       );
 
-      // 3. Update sender (outgoing request)
-       await friendModel.findOneAndUpdate(
-        { user_id: senderId },
-        {
-          $addToSet: {
-            friend_requests_sent: receiverId
-          }
-        }
-      );
+//       // 3. Update sender (outgoing request)
+//        await friendModel.findOneAndUpdate(
+//         { user_id: senderId },
+//         {
+//           $addToSet: {
+//             friend_requests_sent: receiverId
+//           }
+//         }
+//       );
 
-      if (!receiver) {
-        return res.status(404).json({ message: "Receiver not found" });
-      }
+//       if (!receiver) {
+//         return res.status(404).json({ message: "Receiver not found" });
+//       }
 
-      // 4. Get sender info for notification (fresh from users collection)
-      const sender = await userModel.findById(senderId)
-      await emitNotification( 
-        receiverId,
-        senderId,
-        'friends',
-        "friend_request",
-        {
-          sender_id : senderId,
-          sender_name: sender.name,
-          sender_profile_img: sender.profileImage.publicUrl,
-          sender_cover_img: sender.coverImage.publicUrl,
-          sender_region : sender.country
-        }
-     )
+//       // 4. Get sender info for notification (fresh from users collection)
+//       const sender = await userModel.findById(senderId)
+//       await emitNotification( 
+//         receiverId,
+//         senderId,
+//         'friends',
+//         "friend_request",
+//         {
+//           sender_id : senderId,
+//           sender_name: sender.name,
+//           sender_profile_img: sender.profileImage.publicUrl,
+//           sender_cover_img: sender.coverImage.publicUrl,
+//           sender_region : sender.country
+//         }
+//      )
 
-      const fList = await generateFriends(req.params.id)
-      return res.status(200).json(fList);
-    } catch (err) {
-      console.log(err);
-      return res.status(500).json({ message: "Server error" });
-    }
-    }
+//       const fList = await generateFriends(req.params.id)
+//       return res.status(200).json(fList);
+//     } catch (err) {
+//       console.log(err);
+//       return res.status(500).json({ message: "Server error" });
+//     }
+//     }
 
 
 
-  export const acceptRequest1 = 
-    async (req, res) => {
-        try {
-          const receiverId = new mongoose.Types.ObjectId(req.body.user_id); // accepts
-          const senderId = new mongoose.Types.ObjectId(req.params.id);   // sent request
-          const notificationId = new mongoose.Types.ObjectId(req.body._id); // accepts
+//   export const acceptRequest1 = 
+//     async (req, res) => {
+//         try {
+//           const receiverId = new mongoose.Types.ObjectId(req.body.user_id); // accepts
+//           const senderId = new mongoose.Types.ObjectId(req.params.id);   // sent request
+//           const notificationId = new mongoose.Types.ObjectId(req.body._id); // accepts
 
-          // 1. Check if request exists
-          const exists = await friendModel.findOne({
-            user_id: receiverId,
-            friend_requests_received: senderId
-          });
+//           // 1. Check if request exists
+//           const exists = await friendModel.findOne({
+//             user_id: receiverId,
+//             friend_requests_received: senderId
+//           });
     
-          if (!exists) {
-            return res.status(400).json({ message: "Request expired or invalid" });
-          }
+//           if (!exists) {
+//             return res.status(400).json({ message: "Request expired or invalid" });
+//           }
     
-          // 2. Update receiver (accepting user)
-          await friendModel.findOneAndUpdate(
-            { user_id: receiverId },
-            {
-              $pull: { friend_requests_received: senderId },
-              $addToSet: { friends: senderId }
-            }
-          );
+//           // 2. Update receiver (accepting user)
+//           await friendModel.findOneAndUpdate(
+//             { user_id: receiverId },
+//             {
+//               $pull: { friend_requests_received: senderId },
+//               $addToSet: { friends: senderId }
+//             }
+//           );
     
-          // 3. Update sender
-          const updatedSender = await friendModel.findOneAndUpdate(
-            { user_id: senderId },
-            {
-              $pull: { friend_requests_sent: receiverId },
-              $addToSet: { friends: receiverId }
-            },
-            { new: true }
-          );
+//           // 3. Update sender
+//           const updatedSender = await friendModel.findOneAndUpdate(
+//             { user_id: senderId },
+//             {
+//               $pull: { friend_requests_sent: receiverId },
+//               $addToSet: { friends: receiverId }
+//             },
+//             { new: true }
+//           );
     
-          // 4. Update existing notification (request → friends)
-          await notificationModel.updateOne(
-            { _id: notificationId },
-            {
-              $set: {
-                type: "friend_request_accepted_byou",
-                is_read: true
-              }
-            }
-          );
+//           // 4. Update existing notification (request → friends)
+//           await notificationModel.updateOne(
+//             { _id: notificationId },
+//             {
+//               $set: {
+//                 type: "friend_request_accepted_byou",
+//                 is_read: true
+//               }
+//             }
+//           );
 
-          const receiver  = await userModel
-          .findById(receiverId)
-          // 5. Create notification for receiver
-          await emitNotification( 
-            senderId,
-            receiverId,
-            'friends',
-            "friend_request_accepted",
-            {
-              sender_name: receiver.name,
-              sender_profile_img: receiver.profileImage.publicUrl,
-              sender_cover_img: receiver.coverImage.publicUrl,
-              sender_region : receiver.country
-            }
-          )
-          const fList = await generateFriends(receiverId.toString())
-          return res.status(200).json(fList);
-        } catch (err) {
-          console.log(err);
-          return res.status(500).json({ message: "Server error" });
-        }
-    }
+//           const receiver  = await userModel
+//           .findById(receiverId)
+//           // 5. Create notification for receiver
+//           await emitNotification( 
+//             senderId,
+//             receiverId,
+//             'friends',
+//             "friend_request_accepted",
+//             {
+//               sender_name: receiver.name,
+//               sender_profile_img: receiver.profileImage.publicUrl,
+//               sender_cover_img: receiver.coverImage.publicUrl,
+//               sender_region : receiver.country
+//             }
+//           )
+//           const fList = await generateFriends(receiverId.toString())
+//           return res.status(200).json(fList);
+//         } catch (err) {
+//           console.log(err);
+//           return res.status(500).json({ message: "Server error" });
+//         }
+//     }
 
 
-  export const cancelRequest1 = 
-    async (req, res) => {
-      try {
-        const receiverId = new mongoose.Types.ObjectId(req.body._id);
-        const senderId = new mongoose.Types.ObjectId(req.params.id);
-        // 1. Remove from sender outgoing requests
-        await friendModel.findOneAndUpdate(
-          { user_id: senderId },
-          {
-            $pull: {
-              friend_requests_sent: receiverId
-            }
-          }
-        );
-        // 2. Remove from receiver incoming requests
-        await friendModel.findOneAndUpdate(
-          { user_id: receiverId },
-          {
-            $pull: {
-              friend_requests_received: senderId
-            }
-          }
-        );
-        // 3. Delete notifications (both directions safety cleanup)
-        await notificationModel.deleteMany({
-          type: "friend_request",
-          $or: [
-            {
-              receiver_id: receiverId,
-              sender_id: senderId,
-            },
-            {
-              receiver_id: senderId,
-              sender_id: receiverId,
-            },
-          ],
-        });
-        const fList = await generateFriends(req.params.id)
-        return res.status(200).json(fList);
+//   export const cancelRequest1 = 
+//     async (req, res) => {
+//       try {
+//         const receiverId = new mongoose.Types.ObjectId(req.body._id);
+//         const senderId = new mongoose.Types.ObjectId(req.params.id);
+//         // 1. Remove from sender outgoing requests
+//         await friendModel.findOneAndUpdate(
+//           { user_id: senderId },
+//           {
+//             $pull: {
+//               friend_requests_sent: receiverId
+//             }
+//           }
+//         );
+//         // 2. Remove from receiver incoming requests
+//         await friendModel.findOneAndUpdate(
+//           { user_id: receiverId },
+//           {
+//             $pull: {
+//               friend_requests_received: senderId
+//             }
+//           }
+//         );
+//         // 3. Delete notifications (both directions safety cleanup)
+//         await notificationModel.deleteMany({
+//           type: "friend_request",
+//           $or: [
+//             {
+//               receiver_id: receiverId,
+//               sender_id: senderId,
+//             },
+//             {
+//               receiver_id: senderId,
+//               sender_id: receiverId,
+//             },
+//           ],
+//         });
+//         const fList = await generateFriends(req.params.id)
+//         return res.status(200).json(fList);
   
-      } catch (err) {
-        console.log(err);
-        return res.status(500).json({
-          message: "Server error"
-        });
-      }
-    }
+//       } catch (err) {
+//         console.log(err);
+//         return res.status(500).json({
+//           message: "Server error"
+//         });
+//       }
+//     }
 
    
-    export const unfriendRequest1 =  async (req, res) => {
-        try {
-          // const senderId = new mongoose.Types.ObjectId(req.params.id);   // current user
-          // const receiverId = new mongoose.Types.ObjectId(req.body._id);    // friend to remove
-          const { senderId, receiverId } = req.query;
+//     export const unfriendRequest1 =  async (req, res) => {
+//         try {
+//           // const senderId = new mongoose.Types.ObjectId(req.params.id);   // current user
+//           // const receiverId = new mongoose.Types.ObjectId(req.body._id);    // friend to remove
+//           const { senderId, receiverId } = req.query;
 
-          // Optional: check if they are actually friends
-          const exists = await friendModel.findOne({
-            user_id: senderId,
-            friends: receiverId
-          });
-          if (!exists) {
-            return res.status(400).json({ message: "Users are not friends" });
-          }
-          // Remove each other from friends list
-          await friendModel.updateOne(
-            { user_id: senderId },
-            {
-              $pull: { friends: receiverId }
-            }
-          );
-          const updatedreceiverId = await friendModel.updateOne(
-            { user_id: receiverId },
-            {
-              $pull: { friends: senderId }
-            }
-          );
-          const fList = await generateFriends(req.body._id)
-          return res.status(200).json(fList);
-        } catch (err) {
-          console.log(err);
-          return res.status(500).json({ message: "Server error" });
-        }
-      }
+//           // Optional: check if they are actually friends
+//           const exists = await friendModel.findOne({
+//             user_id: senderId,
+//             friends: receiverId
+//           });
+//           if (!exists) {
+//             return res.status(400).json({ message: "Users are not friends" });
+//           }
+//           // Remove each other from friends list
+//           await friendModel.updateOne(
+//             { user_id: senderId },
+//             {
+//               $pull: { friends: receiverId }
+//             }
+//           );
+//           const updatedreceiverId = await friendModel.updateOne(
+//             { user_id: receiverId },
+//             {
+//               $pull: { friends: senderId }
+//             }
+//           );
+//           const fList = await generateFriends(req.body._id)
+//           return res.status(200).json(fList);
+//         } catch (err) {
+//           console.log(err);
+//           return res.status(500).json({ message: "Server error" });
+//         }
+//       }
     
 
   
-    // export const getFriendList = async(req,res)=>{
-    //     const user_id = req.params.id;     
-    //     const result = await friendModel.aggregate([
-    //         {
-    //           $match: { user_id: user_id }
-    //         },
-          
-    //         // FRIENDS
-    //         {
-    //           $lookup: {
-    //             from: "users",
-    //             localField: "friends",
-    //             foreignField: "_id",
-    //             as: "friends"
-    //           }
-    //         },
-          
-    //         // FRIEND REQUEST SENT
-    //         {
-    //           $lookup: {
-    //             from: "users",
-    //             localField: "friend_requests_sent",
-    //             foreignField: "_id",
-    //             as: "friend_requests_sent"
-    //           }
-    //         },
-          
-    //         // FRIEND REQUEST RECEIVED
-    //         {
-    //           $lookup: {
-    //             from: "users",
-    //             localField: "friend_requests_received",
-    //             foreignField: "_id",
-    //             as: "friend_requests_received"
-    //           }
-    //         },
-          
-    //         // OPTIONAL: clean output
-    //         {
-    //           $project: {
-    //             user_id: 1,
-    //             friends: {
-    //               _id: 1,
-    //               name: 1,
-    //               profileImage: 1,
-    //               coverImage: 1,
-    //               city:1,
-    //               state:1,
-    //               country:1
-    //             },
-    //             friend_requests_sent: {
-    //               _id: 1,
-    //               name: 1,
-    //               profileImage : 1,
-    //               coverImage: 1
-    //             },
-    //             friend_requests_received: {
-    //               _id: 1,
-    //               name: 1,
-    //               profileImage: 1,
-    //               coverImage: 1
-    //             }
-    //           }
-    //         }
-    //       ]);
-      
-    //     // friendlist.friends = friends
-    //     res.json(result[0]).status(200)
-    //   }
-      
-
-    

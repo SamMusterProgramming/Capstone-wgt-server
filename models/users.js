@@ -65,7 +65,7 @@ const userSchema = new mongoose.Schema({
       },
       talent:{
       type:String,
-      default:   "add your profession"
+      default:   "Singing"
       },
      tellus:{
       type:String,
