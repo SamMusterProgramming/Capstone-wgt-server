@@ -860,7 +860,7 @@ export const toggleArenaFollower = async (req, res) => {
                                   talent : arena.talentType,
                                   postId: post._id 
                                   }
-                                  )  
+                                  )    
       await emitNotification (
         owner_id,
         null,
@@ -874,7 +874,7 @@ export const toggleArenaFollower = async (req, res) => {
           postId: post._id 
         }
         )
-      
+        
       const arenas = await userArenas(owner_id , true)
       const selectedArena = await arenaById(arena._id , true)
       return res.json({

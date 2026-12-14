@@ -544,7 +544,7 @@ export const getTrendingStages = async(req,res)=>{
                                           _id: stage_id,
                                           name: talent.name,
                                           region: talent.region,
-                                          talent: talent.name,
+                                          talent: talent.talentType,
                                           contestant_id: user_id 
                                           }
                                           )
@@ -558,7 +558,7 @@ export const getTrendingStages = async(req,res)=>{
                 _id: stage_id,
                 name: talent.name,
                 region: talent.region,
-                talent: talent.name,
+                talent: talent.talentType,
                 contestant_id: user_id 
                 }
                 )
@@ -952,7 +952,7 @@ export const getTrendingStages = async(req,res)=>{
                                 _id: talent._id,
                                 name: talent.name,
                                 region: talent.region,
-                                talent: talent.name,
+                                talent: talent.talentType,
                                 contestant_id: req.body.user_id 
                                 }
                                 )
@@ -966,7 +966,7 @@ export const getTrendingStages = async(req,res)=>{
       _id: talent._id,
       name: talent.name,
       region: talent.region,
-      talent: talent.name,
+      talent: talent.talentType,
       contestant_id: req.body.user_id 
       }
       )
