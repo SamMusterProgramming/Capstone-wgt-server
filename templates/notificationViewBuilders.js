@@ -143,7 +143,7 @@ export const notificationViewBuilders = {
             sender?.name ?`${sender.name} posted a new performance in his arena` :
                     `Your performance is live `,
             subtitle:
-            metadata.arena_name || "",
+            metadata.name || "",
             image:
             sender?.profileImage?.publicUrl || null,
         }),
@@ -154,9 +154,9 @@ export const notificationViewBuilders = {
         text:  
         metadata.recent_firers.length >=2 ?
         `${metadata.recent_firers[0]?.firer_name} ${metadata.recent_firers[1]?.firer_name} and ${metadata.total_fires - 2} others have fired  your performance in ${metadata.arena_name} Arena `
-        : `${metadata.recent_firers[0]?.firer_name}  has fired your performance in ${metadata.arena_name} Arena  `,
+        : `${metadata.recent_firers[0]?.firer_name}  has fired your performance in ${metadata.name} Arena  `,
         subtitle:
-        metadata.arena_name || "",
+        metadata.name || "",
         image:
         sender?.profileImage?.publicUrl || null,
         }),   
@@ -167,7 +167,7 @@ export const notificationViewBuilders = {
         text:  
         metadata.recent_commentors.length >=2 ?
         `${metadata.recent_commentors[0]?.commentor_name} ${metadata.recent_commentors[1]?.commentor_name} and ${metadata.total_commentors - 2} others have commented  your performance in ${metadata.arena_name} Arena `
-        : `${metadata.recent_commentors[0]?.commentor_name}  has commented your performance in ${metadata.arena_name} Arena  `,
+        : `${metadata.recent_commentors[0]?.commentor_name}  has commented your performance in ${metadata.name} Arena  `,
         subtitle:
         metadata.arena_name || "",
         image:

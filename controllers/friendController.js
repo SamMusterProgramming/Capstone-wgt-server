@@ -280,6 +280,25 @@ export const acceptRequest = async (req, res) => {
       );
     }
 
+    const updatedNotification = await notificationModel.findOneAndUpdate(
+      {
+        receiver_id:receiverId,
+        sender_id:senderId,
+        category: "friends",
+        type: "friend_request",
+      },
+      {
+        $set: {
+          type: "friend_request_accepted_byou",
+          is_read: true,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
     // --------------------------------------------------------
     // 9. Get receiver information for notification
     // --------------------------------------------------------
