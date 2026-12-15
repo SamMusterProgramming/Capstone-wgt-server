@@ -126,7 +126,6 @@ export const createArena = async (req, res) => {
         coverImage : coverImageToUpdate
     })
     const arenas = await userArenas(userId , true)
-    
 
     const friend = await friendModel.findOne({
       user_id: userId
@@ -160,10 +159,10 @@ export const createArena = async (req, res) => {
         "arena" ,
         "arena_created",
         {
-          arena_id: arena._id,
-          arena_name: arena.arenaName,
-          arena_region: arena.region,
-          arena_talent : arena.talentType,
+          _id: arena._id,
+          name: arena.arenaName,
+          region: arena.region,
+          talent : arena.talentType,
         }
       )  
     await emitNotification (
@@ -171,7 +170,7 @@ export const createArena = async (req, res) => {
       null,
       "arena" , 
       "arena_created",
-      {
+      {   
         _id: arena._id,
         name: arena.arenaName,
         region: arena.region,
