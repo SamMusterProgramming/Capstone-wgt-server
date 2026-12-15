@@ -44,21 +44,7 @@ export const broadcastNotification = async (
   }
 };
 
-// export const broadcastNotification = async (
-//   receivers = [],
-//   senderId,
-//   category,
-//   type,
-//   metadata = {}
-// ) => {
-//   return await queueBroadcastNotification(
-//       receivers,
-//       senderId,
-//       category,
-//       type,
-//       metadata
-//   );
-// };
+
 
 export const emitNotification = async (
                                         receiverId,
@@ -394,7 +380,6 @@ export const broadcastSpotlightPerformanceNotifications = async(
 // controller example
 export const getNotifications = async (req, res) => {
   try {
-    console.log(req.user._id)
     const notifications =
       await getReceiverNotifications({
         receiverId:req.user._id,
@@ -406,13 +391,14 @@ export const getNotifications = async (req, res) => {
     return res.status(200).json(
       notifications
     );
+ 
   } catch (err) {
     return res.status(500).json({
       success: false,
       message:
         "Failed to fetch notifications",
     });
-  }
+  }   
 };
-
+     
   

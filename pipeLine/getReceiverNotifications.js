@@ -13,7 +13,7 @@ import getUserProfile from "../service/users/getUserProfile.js";
 export const getReceiverNotifications =
 async ({
   receiverId,
-  limit = 20,
+  limit = 40,
   page = 1,
 }) => {
 
@@ -27,7 +27,7 @@ async ({
             ),
         })
         .sort({
-          createdA: -1,
+          updatedAt: -1,
         })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -61,6 +61,7 @@ async ({
               category:  notification.category,
               is_read: notification.is_read,
               createdAt: notification.createdAt,
+              updatedAt: notification.updatedAt,
               // sender,
               metadata: notification.metadata,
               presentation,
