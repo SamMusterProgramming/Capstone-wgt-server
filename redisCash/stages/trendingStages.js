@@ -1,6 +1,7 @@
 
 import redis from "../../config/redis.js";
 import stageModel from "../../models/stage.js";
+import stageById from "./stageById.js";
 
 const TRENDING_STAGES_CACHE_SECONDS = 60 * 5;
 const TRENDING_STAGES_LIMIT = 15;
@@ -10,14 +11,12 @@ const trendingStages = async (
   otherCountries,
   refreshCache = false
 ) => {
-
   const cacheKey = `trending_stages_${userCountryCode}`;
 
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
   try {
-
     // ==========================================
     // 1. REDIS CACHE
     // ==========================================
@@ -34,53 +33,38 @@ const trendingStages = async (
 
     // ==========================================
     // 2. BUILD TRENDING PIPELINE
+    // Only retrieve stage IDs and trending scores
     // ==========================================
 
     const buildPipeline = (countries) => [
-
-      // Filter stages by country and activity
       {
         $match: {
           region: {
             $in: countries,
           },
-
           updatedAt: {
             $gte: thirtyDaysAgo,
           },
         },
       },
 
-      // Calculate stage counts
       {
         $addFields: {
           contestantsCount: {
-            $size: {
-              $ifNull: ["$contestants", []],
-            },
+            $size: { $ifNull: ["$contestants", []] },
           },
-
           queueCount: {
-            $size: {
-              $ifNull: ["$queue", []],
-            },
+            $size: { $ifNull: ["$queue", []] },
           },
-
           votersCount: {
-            $size: {
-              $ifNull: ["$voters", []],
-            },
+            $size: { $ifNull: ["$voters", []] },
           },
-
           eliminationsCount: {
-            $size: {
-              $ifNull: ["$eliminations", []],
-            },
+            $size: { $ifNull: ["$eliminations", []] },
           },
         },
       },
 
-      // Only stages with active contestants
       {
         $match: {
           contestantsCount: {
@@ -89,13 +73,10 @@ const trendingStages = async (
         },
       },
 
-      // Calculate trending score
       {
         $addFields: {
           hotScore: {
             $add: [
-
-              // Occupancy score
               {
                 $multiply: [
                   {
@@ -103,12 +84,7 @@ const trendingStages = async (
                       "$contestantsCount",
                       {
                         $max: [
-                          {
-                            $ifNull: [
-                              "$MAXCONTESTANTS",
-                              22,
-                            ],
-                          },
+                          { $ifNull: ["$MAXCONTESTANTS", 22] },
                           1,
                         ],
                       },
@@ -118,36 +94,22 @@ const trendingStages = async (
                 ],
               },
 
-              // Queue activity
               {
-                $multiply: [
-                  "$queueCount",
-                  4,
-                ],
+                $multiply: ["$queueCount", 4],
               },
 
-              // Voting activity
               {
-                $multiply: [
-                  "$votersCount",
-                  2,
-                ],
+                $multiply: ["$votersCount", 2],
               },
 
-              // Competition progression
               {
-                $multiply: [
-                  "$eliminationsCount",
-                  3,
-                ],
+                $multiply: ["$eliminationsCount", 3],
               },
-
             ],
           },
         },
       },
 
-      // Sort trending stages
       {
         $sort: {
           hotScore: -1,
@@ -156,125 +118,20 @@ const trendingStages = async (
         },
       },
 
-      // Retrieve top 15 for this country group
       {
         $limit: TRENDING_STAGES_LIMIT,
       },
 
-      // ==========================================
-      // 3. LOOKUP CONTESTANT PROFILES
-      // ==========================================
-
-      {
-        $lookup: {
-          from: "users",
-
-          localField: "contestants.user_id",
-          foreignField: "_id",
-
-          pipeline: [
-            {
-              $project: {
-                _id: 1,
-                name: 1,
-                username: 1,
-
-                "profileImage.publicUrl": 1,
-
-                city: 1,
-                state: 1,
-                country: 1,
-
-                talent: 1,
-              },
-            },
-          ],
-
-          as: "contestantProfiles",
-        },
-      },
-
-      // ==========================================
-      // 4. ATTACH PROFILE TO EACH CONTESTANT
-      // ==========================================
-
-      {
-        $addFields: {
-          contestants: {
-            $map: {
-              input: {
-                $ifNull: ["$contestants", []],
-              },
-
-              as: "contestant",
-
-              in: {
-                $let: {
-                  vars: {
-                    matchedProfile: {
-                      $arrayElemAt: [
-                        {
-                          $filter: {
-                            input: "$contestantProfiles",
-
-                            as: "profile",
-
-                            cond: {
-                              $eq: [
-                                "$$profile._id",
-                                "$$contestant.user_id",
-                              ],
-                            },
-                          },
-                        },
-
-                        0,
-                      ],
-                    },
-                  },
-
-                  in: {
-                    $mergeObjects: [
-                      "$$contestant",
-
-                      {
-                        user: {
-                          $ifNull: [
-                            "$$matchedProfile",
-                            null,
-                          ],
-                        },
-                      },
-                    ],
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-
-      // ==========================================
-      // 5. REMOVE TEMPORARY FIELDS
-      // ==========================================
-
       {
         $project: {
-          hotScore: 0,
-
-          contestantsCount: 0,
-          queueCount: 0,
-          votersCount: 0,
-          eliminationsCount: 0,
-
-          contestantProfiles: 0,
+          _id: 1,
+          hotScore: 1,
         },
       },
-
     ];
 
     // ==========================================
-    // 6. FETCH LOCAL STAGES
+    // 3. FETCH LOCAL STAGE IDS
     // ==========================================
 
     const localStages = userCountryCode
@@ -284,7 +141,7 @@ const trendingStages = async (
       : [];
 
     // ==========================================
-    // 7. FETCH REGIONAL STAGES
+    // 4. FETCH REGIONAL STAGE IDS
     // ==========================================
 
     const normalizedOtherCountries = [
@@ -304,32 +161,44 @@ const trendingStages = async (
       : [];
 
     // ==========================================
-    // 8. COMBINE RESULTS
+    // 5. COMBINE TRENDING IDS
     // ==========================================
 
-    const stages = [
+    const trendingStageIds = [
       ...localStages,
       ...regionalStages,
     ];
 
     // ==========================================
-    // 9. SAVE TO REDIS
+    // 6. FETCH COMPLETE STAGES THROUGH stageById
+    // Reuses individual stage Redis caches
+    // ==========================================
+
+    const stages = await Promise.all(
+      trendingStageIds.map(({ _id }) =>
+        stageById(_id.toString(), refreshCache)
+      )
+    );
+
+    // Remove stages that no longer exist
+    const validStages = stages.filter(Boolean);
+
+    // ==========================================
+    // 7. SAVE TRENDING RESULTS TO REDIS
     // ==========================================
 
     await redis.set(
       cacheKey,
-      JSON.stringify(stages),
+      JSON.stringify(validStages),
       {
         ex: TRENDING_STAGES_CACHE_SECONDS,
       }
     );
 
-    return stages;
+    return validStages;
 
   } catch (error) {
-
     console.error("trendingStages error:", error);
-
     throw error;
   }
 };

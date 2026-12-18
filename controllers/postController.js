@@ -266,12 +266,10 @@ export const toggleStagePostVote = async (req, res) => {
       await StagePostVoteModel.deleteOne({
         _id: voterEntry._id,
       });
-
       await stageModel.updateOne(
         { _id: stage_id, "contestants._id": post_id },
         { $inc: { "contestants.$.voteCount": -1 } }
       );
-
       const stage = await stageById(stage_id , true)
       return res.status(200).json(stage);
     }
@@ -304,6 +302,8 @@ export const toggleStagePostVote = async (req, res) => {
       { _id: stage_id, "contestants._id": post_id },
       { $inc: { "contestants.$.voteCount": 1 } }
     );
+
+
 
     const stage = await stageById(stage_id , true)
     return res.status(200).json(stage);

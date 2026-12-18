@@ -493,7 +493,6 @@ export const getTrendingStages = async(req,res)=>{
       if (channel === "add") {
         const findContestant = talent.contestants.find(c => c.user_id.toString() === user_id.toString())
                                 || talent.queue.find(c => c.user_id.toString() === user_id.toString())
-        console.log(findContestant)
         findContestant?.performances.unshift(performance)
       }
 

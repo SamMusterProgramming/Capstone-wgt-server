@@ -1,6 +1,7 @@
 
 import redis from "../../config/redis.js";
 import stageModel from "../../models/stage.js";
+import stageById from "./stageById.js";
 
 const HOT_STAGES_CACHE_SECONDS = 60 * 3;
 const HOT_STAGES_CACHE_KEY = "hot_stages";
@@ -23,12 +24,12 @@ export const hotStages = async (refreshCache = false) => {
     }
 
     // ==========================================
-    // 2. MONGODB AGGREGATION
+    // 2. CALCULATE HOT STAGES
+    // Retrieve only stage IDs and sorting scores
     // ==========================================
 
-    const stages = await stageModel.aggregate([
+    const hotStageIds = await stageModel.aggregate([
 
-      // Calculate counts
       {
         $addFields: {
           contestantsCount: {
@@ -46,14 +47,12 @@ export const hotStages = async (refreshCache = false) => {
         }
       },
 
-      // Only stages with contestants
       {
         $match: {
           contestantsCount: { $gt: 0 }
         }
       },
 
-      // Calculate scores
       {
         $addFields: {
           occupancyScore: {
@@ -140,7 +139,6 @@ export const hotStages = async (refreshCache = false) => {
         }
       },
 
-      // Calculate hot score
       {
         $addFields: {
           hotScore: {
@@ -155,7 +153,6 @@ export const hotStages = async (refreshCache = false) => {
         }
       },
 
-      // Sort hottest stages first
       {
         $sort: {
           hotScore: -1,
@@ -165,129 +162,46 @@ export const hotStages = async (refreshCache = false) => {
         }
       },
 
-      // Get top 20
       {
         $limit: HOT_STAGES_LIMIT
       },
 
-      // ==========================================
-      // 3. GET CONTESTANT USER PROFILES
-      // ==========================================
-
-      {
-        $lookup: {
-          from: "users",
-          localField: "contestants.user_id",
-          foreignField: "_id",
-
-          pipeline: [
-            {
-              $project: {
-                _id: 1,
-                name: 1,
-                username: 1,
-                "profileImage.publicUrl": 1,
-                city: 1,
-                state: 1,
-                country: 1,
-                talent: 1
-              }
-            }
-          ],
-
-          as: "contestantProfiles"
-        }
-      },
-
-      // ==========================================
-      // 4. ATTACH PROFILE TO EACH CONTESTANT
-      // ==========================================
-
-      {
-        $addFields: {
-          contestants: {
-            $map: {
-              input: { $ifNull: ["$contestants", []] },
-              as: "contestant",
-
-              in: {
-                $let: {
-                  vars: {
-                    matchedProfile: {
-                      $arrayElemAt: [
-                        {
-                          $filter: {
-                            input: "$contestantProfiles",
-                            as: "profile",
-                            cond: {
-                              $eq: [
-                                "$$profile._id",
-                                "$$contestant.user_id"
-                              ]
-                            }
-                          }
-                        },
-                        0
-                      ]
-                    }
-                  },
-
-                  in: {
-                    $mergeObjects: [
-                      "$$contestant",
-                      {
-                        user: {
-                          $ifNull: [
-                            "$$matchedProfile",
-                            null
-                          ]
-                        }
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-
-      // ==========================================
-      // 5. REMOVE TEMPORARY CALCULATION FIELDS
-      // ==========================================
-
+      // Keep only what is needed to fetch complete stages
       {
         $project: {
-          contestantsCount: 0,
-          queueCount: 0,
-          votersCount: 0,
-          eliminationsCount: 0,
-
-          occupancyScore: 0,
-          queueScore: 0,
-          voterScore: 0,
-          progressionScore: 0,
-          recencyScore: 0,
-
-          contestantProfiles: 0
+          _id: 1
         }
       }
 
     ]);
 
     // ==========================================
-    // 6. SAVE TO REDIS
+    // 3. FETCH COMPLETE STAGES THROUGH stageById
+    // Reuses individual stage Redis caches
+    // ==========================================
+
+    const stages = await Promise.all(
+      hotStageIds.map(({ _id }) =>
+        stageById(_id.toString(), refreshCache)
+      )
+    );
+
+    // Remove stages that no longer exist
+    const validStages = stages.filter(Boolean);
+
+    // ==========================================
+    // 4. SAVE TO REDIS
     // ==========================================
 
     await redis.set(
       HOT_STAGES_CACHE_KEY,
-      JSON.stringify(stages),
+      JSON.stringify(validStages),
       {
         ex: HOT_STAGES_CACHE_SECONDS
       }
     );
 
-    return stages;
+    return validStages;
 
   } catch (error) {
     console.error("hotStages error:", error);

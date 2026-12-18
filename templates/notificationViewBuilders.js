@@ -22,7 +22,7 @@ export const notificationViewBuilders = {
                         }) => ({
       text:
         sender?.name ?`${sender.name} posted a new performance` :
-                      `Your performance is live on ${metadata.name} Stage `,
+                      `Your performance is live on ${metadata.name} `,
       subtitle:
         metadata.stageName || "",
       image:
@@ -34,7 +34,7 @@ export const notificationViewBuilders = {
                     }) => ({
         text:
         //   sender.name ?`${sender.name} posted a new performance` :
-       `Your are in queue for the ${metadata.name} Stage , you will be notified when you are on stage`,
+       `Your are in queue for the ${metadata.name}  , you will be notified when you are on stage`,
         subtitle:
           metadata.name || "",
         image:
@@ -46,7 +46,7 @@ export const notificationViewBuilders = {
                 }) => ({
         text:
         //   sender.name ?`${sender.name} posted a new performance` :
-       `Your are eliminated from the ${metadata.name} Stage `,
+       `Your are eliminated from the ${metadata.name} `,
         subtitle:
           metadata.name || "",
         image:
@@ -57,7 +57,7 @@ export const notificationViewBuilders = {
         metadata,
         }) => ({
         text:
-        `${metadata.recent_voters[0]?.voter_name} ${metadata.recent_voters[1]?.voter_name} and ${metadata.total_votes - 2} others have voted for your in ${metadata.stageName} Stage `,
+        `${metadata.recent_voters[0]?.voter_name} ${metadata.recent_voters[1]?.voter_name} and ${metadata.total_votes - 2} others have voted for your in ${metadata.stageName}  `,
         subtitle:
         metadata.stageName || "",
         image:
