@@ -3,6 +3,7 @@ import stageModel from "../models/stage.js";
 import talentModel from "../models/talent.js";
 import userModel from "../models/users.js";
 import arenaById from "../redisCash/arenas/arenaById.js";
+import stageById from "../redisCash/stages/stageById.js";
 import userProfile from "../redisCash/users/userProfile.js";
 
 const escapeRegex = (string) => {
@@ -109,128 +110,147 @@ return {
 
 
 const searchStages = async ({
-query,
-skip,
-limit,
+  query,
+  skip,
+  limit,
 }) => {
 
-const regex = new RegExp(
+  const regex = new RegExp(
     escapeRegex(query),
     "i"
-);
+  );
 
-const filter = {
+  const filter = {
     $or: [
-    { name: regex },
-    { desc: regex },
-    { region: regex },
+      { name: regex },
+      { desc: regex },
+      { region: regex },
     ],
-};
+  };
 
-const [stages, total] =
+  const [stages, total] =
     await Promise.all([
 
-    stageModel.find(filter)
-        .sort({
-        createdAt: -1,
-        })
+      stageModel.find(filter)
+        .select("_id")
+        .sort("_id")
         .skip(skip)
         .limit(limit)
         .lean(),
 
-    stageModel.countDocuments(filter),
+      stageModel.countDocuments(filter),
 
     ]);
 
-    const results = stages.map(stage => ({
-        ...stage,
-        resultType: "stage",
-    }));
+  const newStages = await Promise.all(
+    stages.map((stage) => stageById(stage._id, false))
+  );
 
-    return {
-        results,
-        total,
-        hasMore:
-        skip + results.length < total,
-    };
+  const results = newStages.map((stage) => ({
+    ...stage,
+    resultType: "stage",
+  }));
+
+  return {
+    results,
+    total,
+    hasMore:
+      skip + results.length < total,
+  };
 };
 
 export const searchSuggestions = async (req, res) => {
-    try {
-      const { q, limit = 5 } = req.query;
-  
-      if (!q || q.trim().length < 2) {
-        return res.json({
-          users: [],
-          arenas: [],
-          stages: [],
-        });
-      }
-  
-      const search = q.trim();
-  
-      const regex = new RegExp(search, "i");
-  
-      const [users, arenas, stages] = await Promise.all([
-        userModel.find({
+  try {
+    const { q, limit = 5 } = req.query;
+
+    if (!q || q.trim().length < 2) {
+      return res.json({
+        users: [],
+        arenas: [],
+        stages: [],
+      });
+    }
+
+    const search = q.trim();
+    const regex = new RegExp(search, "i");
+    const searchLimit = Number(limit);
+
+    // ---------------------------------
+    // STEP 1: SEARCH FOR MATCHING IDS
+    // ---------------------------------
+
+    const [userIds, arenaIds, stageIds] = await Promise.all([
+      userModel
+        .find({
           $or: [
             { username: regex },
             { name: regex },
           ],
         })
-          .select(
-            "_id username email name profileImage coverImage "
-          )
-          .limit(Number(limit))
-          .lean(),
-  
-        arenaModel.find({
+        .select("_id")
+        .limit(searchLimit)
+        .lean(),
+
+      arenaModel
+        .find({
           $or: [
             { arenaName: regex },
             { talentType: regex },
           ],
         })
-          .select(
-            "_id arenaName talentType region profileImage starCount followersCount performanceCount"
-          )
-          .limit(Number(limit))
-          .lean(),
-  
-        stageModel.find({
+        .select("_id")
+        .limit(searchLimit)
+        .lean(),
+
+      stageModel
+        .find({
           $or: [
             { name: regex },
             { talentType: regex },
           ],
         })
-          .select(
-            "_id name talentType region contestants queue eliminations"
-          )
-          .limit(Number(limit))
-          .lean(),
-      ]);
+        .select("_id")
+        .limit(searchLimit)
+        .lean(),
+    ]);
 
-      const newUsers = await Promise.all(
-        users.map((u) => userProfile(u._id, false))
-      );
+    // ---------------------------------
+    // STEP 2: AGGREGATE EACH CATEGORY
+    // ---------------------------------
 
-      const newArenas = await Promise.all(
-        arenas.map((a) => arenaById(a._id, false))
-      );
+    const [users, arenas, stages] = await Promise.all([
+      Promise.all(
+        userIds.map(({ _id }) => userProfile(_id, false))
+      ),
 
-      return res.json({
-        users:newUsers,
-        arenas:newArenas,
-        stages,  
-      });
-  
-    } catch (error) {
-      console.error("Search suggestions error:", error);
-  
-      return res.status(500).json({
-        message: "Failed to retrieve search suggestions",
-      });
-    }
-  };
+      Promise.all(
+        arenaIds.map(({ _id }) => arenaById(_id, false))
+      ),
+
+      Promise.all(
+        stageIds.map(({ _id }) => stageById(_id, false))
+      ),
+    ]);
+
+    // ---------------------------------
+    // RESPONSE
+    // ---------------------------------
+
+    return res.json({
+      users,
+      arenas,
+      stages,
+    });
+
+  } catch (error) {
+    console.error("Search suggestions error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve search suggestions",
+    });
+  }
+};
+
 
   export const deepSearch = async (req, res) => {
     try {
@@ -240,9 +260,7 @@ export const searchSuggestions = async (req, res) => {
         page = 1,
         limit = 20,
       } = req.query;
-  
       const query = q.trim();
-  
       if (!query || query.length < 2) {
         return res.status(200).json({
           results: [],
@@ -251,29 +269,24 @@ export const searchSuggestions = async (req, res) => {
           total: 0,
         });
       }
-  
       const allowedTypes = [
         "people",
         "arenas",
         "stages",
       ];
-  
       if (!allowedTypes.includes(type)) {
         return res.status(400).json({
           message: "Invalid search type",
         });
       }
-  
       const pageNumber = Math.max(
         parseInt(page, 10) || 1,
         1
       );
-  
       const limitNumber = Math.min(
         Math.max(parseInt(limit, 10) || 20, 1),
         50
       );
-  
       const skip =
         (pageNumber - 1) * limitNumber;
   
