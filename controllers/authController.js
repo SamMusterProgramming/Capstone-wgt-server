@@ -58,7 +58,7 @@ export const prototypeSignup = async (req, res) => {
         fileId: null,
         fileName: null,
         publicUrl:
-        "https://cdn.challenmemey.com/file/challengify-Images/avatar/cover.webp"
+        "https://cdn.challenmemey.com/file/challengify-Images/avatar/coverScene.webp"
       },
     });
 
@@ -134,7 +134,7 @@ export const signup = async (req, res) => {
           coverImage:{
             fileId:null ,
             fileName:null ,
-            publicUrl :"https://cdn.challenmemey.com/file/challengify-Images/avatar/challengify.jpg"
+            publicUrl :"https://cdn.challenmemey.com/file/challengify-Images/avatar/coverScene.webp"
           }
         });   
       }  
