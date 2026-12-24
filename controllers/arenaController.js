@@ -19,6 +19,7 @@ import friendModel from "../models/friends.js"
 import followerModel from "../models/followers.js"
 import userFollowedArenas from "../redisCash/arenas/getUserFollowedArenas.js"
 import userSpotlights from "../redisCash/users/userSpotlights.js"
+import createJournalEntry from "../service/journalService.js"
 
 
 export const SPOTLIGHT_THRESHOLD = 250;
@@ -68,22 +69,8 @@ export const createArena = async (req, res) => {
     })
     if(existArena) return res.json({ message:"arena exists already"})
 
-    // if ( profileImage?.fileId !== undefined)
-    //   {
-    //     const signedUrl = await getPublicUrlFromB2(profileImage.fileName);
-    //     const cdnUrl = signedUrl.replace(
-    //     "https://f005.backblazeb2.com",
-    //     "https://cdn.challenmemey.com"
-    //     );
-    //     updateData.profileImage = {
-    //         publicUrl : cdnUrl ,
-    //         fileId : profileImage.fileId,
-    //         fileName : profileImage .fileName
-    //     }
-    //   }
     let coverImageToUpdate = coverImage
     let profileImageToUpdate = profileImage
-
 
     if (customCoverImage) 
       {
@@ -92,11 +79,6 @@ export const createArena = async (req, res) => {
           "https://f005.backblazeb2.com",
           "https://cdn.challenmemey.com"
           );
-          // updateData.coverImage = {
-          //     publicUrl : cdnUrl ,
-          //     fileId : coverImage.fileId,
-          //     fileName : coverImage.fileName
-          // }
           coverImageToUpdate = {...coverImage , publicUrl : cdnUrl }
       }
 
@@ -107,11 +89,6 @@ export const createArena = async (req, res) => {
             "https://f005.backblazeb2.com",
             "https://cdn.challenmemey.com"
             );
-            // updateData.coverImage = {
-            //     publicUrl : cdnUrl ,
-            //     fileId : coverImage.fileId,
-            //     fileName : coverImage.fileName
-            // }
             profileImageToUpdate  = {...profileImage , publicUrl : cdnUrl }
         }
 
@@ -125,8 +102,35 @@ export const createArena = async (req, res) => {
         profileImage : profileImageToUpdate ,
         coverImage : coverImageToUpdate
     })
-    const arenas = await userArenas(userId , true)
 
+     // Create journal entry after successful Arena creation.
+     try {
+      const journalMedia = coverImageToUpdate?.publicUrl
+        ? [
+            {
+              type: "image",
+              url: coverImageToUpdate.publicUrl,
+              thumbnail: coverImageToUpdate.publicUrl,
+            },
+          ]
+        : [];
+
+      await createJournalEntry({
+        authorId: userId,
+        type: "arena_created",
+        category: "arena",
+        text: "Created a new arena.",
+        media: journalMedia,
+        target: arena._id,
+        targetModel: "Arena",
+        visibility: "friends",
+      });
+    } catch (journalError) {
+      console.error("Arena journal creation failed:", journalError);
+    }
+    
+
+    const arenas = await userArenas(userId , true)
     const friend = await friendModel.findOne({
       user_id: userId
     });

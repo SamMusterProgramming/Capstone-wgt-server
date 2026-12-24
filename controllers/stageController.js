@@ -16,6 +16,7 @@ import stageModel from "../models/stage.js";
 import regionalStages from "../redisCash/stages/regionalStages.js";
 import userFriends from "../redisCash/users/userFriends.js";
 import userFollowers from "../redisCash/users/userFollowers.js";
+import createJournalEntry from "../service/journalService.js";
 
 
 
@@ -498,17 +499,22 @@ export const getTrendingStages = async(req,res)=>{
 
       await talent.save();
 
-      // const newPostData =
-      // new talentPostDataModel({
-      //   post_id: contestant._id,
-      //   owner_id:user_id,
-      //   stage_id:stage_id,
-      //   likes: [],
-      //   votes: [],
-      //   flags: [],
-      //   comments: [],
-      // });
-      // await newPostData.save();
+      if (hasJoined) {
+        try {
+          await createJournalEntry({
+            authorId: user_id,
+            type: "stage_joined",
+            category: "stage",
+            text: "Joined a stage.",
+            target: stage_id,
+            targetModel: "Stage",
+            visibility: "friends",
+            postId : contestant._id
+          });
+        } catch (journalError) {
+          console.error("Stage journal creation failed:", journalError);
+        }
+      }
 
       if (hasJoined) {
               const friends = await userFriends(user_id)?.users
@@ -726,24 +732,6 @@ export const getTrendingStages = async(req,res)=>{
             c.rank = index + 1;
           }
         );
-        // notification
-        // await new notificationModel({
-        //   receiver_id:
-        //     queuedContestant.user_id.toString(),
-        //   type: "talent",
-        //   isRead: false,
-        //   message:
-        //     "your participation has been posted in the talent contest",
-        //   content: {
-        //     sender_id:
-        //       queuedContestant.user_id.toString(),
-        //     stage_id: stage_id,
-        //     talentName:
-        //       talentRoom.name,
-        //     region:
-        //       talentRoom.region,
-        //   }
-        // }).save();
       }
       // =========================
       // SAVE

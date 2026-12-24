@@ -17,6 +17,7 @@ import { deleteNotificationById, deleteUserById, getUploadImageUrl, getUploadVid
          updateNotificationById, updateUserInfoById } from '../controllers/userController.js';
 import { getNotifications } from '../controllers/notificationController.js';
 import { deepSearch, searchSuggestions } from '../controllers/searchController.js';
+import { getFriendsJournal } from '../controllers/journalController.js';
 // import admin from '../service/firebase.js';
 
 
@@ -80,6 +81,10 @@ route.route('/notifications/:id')
 // search
 route.get("/search/suggestions", searchSuggestions);
 route.get("/search/deep", deepSearch);
+
+//journal
+route.get('/journal/:id',protect,getFriendsJournal)
+
 
 //share
 route.post("/share",protect,shareWithFriends)
