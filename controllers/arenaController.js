@@ -20,6 +20,7 @@ import followerModel from "../models/followers.js"
 import userFollowedArenas from "../redisCash/arenas/getUserFollowedArenas.js"
 import userSpotlights from "../redisCash/users/userSpotlights.js"
 import createJournalEntry from "../service/journalService.js"
+import journalModel from "../models/journalSchema.js"
 
 
 export const SPOTLIGHT_THRESHOLD = 250;
@@ -356,6 +357,14 @@ export const deleteArena = async (req, res) => {
         await redis.del(
         `user_arenas_${arena.owner_id}`
         );
+        await redis.del(
+          `arenas:${arena._id}`
+          );
+          await journalModel.deleteMany({
+            category: "arena",
+            target: arena._id,
+          });
+
         const arenas = await userArenas(userId , true)
         return res.json({
         arenas,
@@ -846,6 +855,39 @@ export const toggleArenaFollower = async (req, res) => {
         },
         {new : true}
       );
+
+      // ----------------------------------------
+    // CREATE JOURNAL ENTRY
+    // ----------------------------------------
+
+      if (arena) {
+        try {
+          await createJournalEntry({
+            authorId: owner_id,
+            type: "performance_added",
+            category: "arena",
+            text: "Added a performance to an arena.",
+            media: [
+              {
+                type: "video",
+                url: cdnUrl,
+                thumbnail: thumbNailCdnUrl,
+              },
+            ],
+            target: arena._id,
+            targetModel: "Arena",
+            postId: post._id,
+            visibility: "friends",
+          });
+        } catch (journalError) {
+          console.error(
+            "Arena performance journal creation failed:",
+            journalError
+          );
+        }
+      }
+
+      
       let userIds = (await arenaFollowerModel.distinct(
         "user_id",
         { arena_id:arena._id }
@@ -952,6 +994,11 @@ export const toggleArenaFollower = async (req, res) => {
       await redis.del(
         `arena_${post.arena_id}`
       );
+      await journalModel.deleteMany({
+        category: "arena",
+        target: post.arena_id,
+        postId: postId,
+      });
       const arenas = await userArenas(post.owner_id , true)
       const arena = await arenaById(post.arena_id , true)
       await removeSpotlightPerformance(post);

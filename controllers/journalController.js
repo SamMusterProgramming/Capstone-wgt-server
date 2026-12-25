@@ -8,7 +8,6 @@ import userProfile from "../redisCash/users/userProfile.js";
 
 
 
-
 export const getFriendsJournal = async (req, res) => {
     try {
       const userId = req.params.id;
@@ -18,23 +17,22 @@ export const getFriendsJournal = async (req, res) => {
       }
   
       // ----------------------------------------
-      // GET FRIENDS
+      // GET FRIENDS + INCLUDE CURRENT USER
       // ----------------------------------------
   
       const friendsResult = await userFriends(userId);
       const friends = friendsResult?.users || [];
   
-      const friendIds = friends
-        .map((friend) => friend._id?.toString())
-        .filter((id) => mongoose.Types.ObjectId.isValid(id))
-        .map((id) => new mongoose.Types.ObjectId(id));
+      const authorIds = [
+        userId,
+        ...friends
+          .map((friend) => friend._id?.toString())
+          .filter((id) => mongoose.Types.ObjectId.isValid(id)),
+      ];
   
-      if (!friendIds.length) {
-        return res.status(200).json({
-          journals: [],
-          hasMore: false,
-        });
-      }
+      const uniqueAuthorIds = [
+        ...new Set(authorIds),
+      ].map((id) => new mongoose.Types.ObjectId(id));
   
       // ----------------------------------------
       // HELPERS
@@ -66,7 +64,7 @@ export const getFriendsJournal = async (req, res) => {
   
       while (journals.length < PAGE_SIZE + 1) {
         const query = {
-          authorId: { $in: friendIds },
+          authorId: { $in: uniqueAuthorIds },
           visibility: { $in: ["public", "friends"] },
           isDeleted: false,
         };
@@ -219,17 +217,15 @@ export const getFriendsJournal = async (req, res) => {
   
           if (journal.category === "arena") {
             const arena = arenaMap.get(getId(journal.target));
-  
             if (!arena) continue;
-  
             entry.arena = arena;
-  
             if (journal.postId) {
+                
               const post = findById(arena.posts, journal.postId);
-  
+
               if (!post) continue;
   
-              entry.post = post;
+              entry.post = {...post, arena:arena};
             } else if (journal.type === "performance_added") {
               continue;
             }
@@ -254,10 +250,6 @@ export const getFriendsJournal = async (req, res) => {
             entry.stage = stage;
             entry.contestant = contestant;
           }
-  
-          // Generic posts and entries without an
-          // Arena/Stage category retain their own
-          // text and media.
   
           journals.push(entry);
   
@@ -284,5 +276,4 @@ export const getFriendsJournal = async (req, res) => {
         error: "Failed to retrieve friends journal",
       });
     }
-  };
-  
+  }; 
