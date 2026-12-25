@@ -17,6 +17,7 @@ import regionalStages from "../redisCash/stages/regionalStages.js";
 import userFriends from "../redisCash/users/userFriends.js";
 import userFollowers from "../redisCash/users/userFollowers.js";
 import createJournalEntry from "../service/journalService.js";
+import journalModel from "../models/journalSchema.js";
 
 
 
@@ -495,6 +496,20 @@ export const getTrendingStages = async(req,res)=>{
         const findContestant = talent.contestants.find(c => c.user_id.toString() === user_id.toString())
                                 || talent.queue.find(c => c.user_id.toString() === user_id.toString())
         findContestant?.performances.unshift(performance)
+        try {
+          await createJournalEntry({
+            authorId: user_id,
+            type: "performance_added",
+            category: "stage",
+            text: "posted new performance",
+            target: stage_id,
+            targetModel: "Stage",
+            visibility: "friends",
+            postId : findContestant._id
+          });
+        } catch (journalError) {
+          console.error("Stage journal creation failed:", journalError);
+        }
       }
 
       await talent.save();
@@ -749,6 +764,13 @@ export const getTrendingStages = async(req,res)=>{
       // =========================
       // RETURN STRUCTURED DATA
       // =========================
+
+      await journalModel.deleteMany({
+        category: "stage",
+        target: stage._id,
+        postId : deletedContestant?._id
+      });
+
       const structuredTalent =
       await stageById(
           stage_id,
@@ -1013,6 +1035,12 @@ export const deleteUserPerformanceStage = async(req,res)=>{
       );     
     }
     await Promise.all(filesToDelete);
+
+    await journalModel.deleteMany({
+      category: "stage",
+      target: stage_id,
+      postId : post_id
+    });
     const structuredStage =
     await stageById(
         stage_id,

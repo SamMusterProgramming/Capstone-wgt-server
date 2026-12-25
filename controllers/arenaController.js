@@ -360,10 +360,10 @@ export const deleteArena = async (req, res) => {
         await redis.del(
           `arenas:${arena._id}`
           );
-          await journalModel.deleteMany({
-            category: "arena",
-            target: arena._id,
-          });
+        await journalModel.deleteMany({
+          category: "arena",
+          target: arena._id,
+        });
 
         const arenas = await userArenas(userId , true)
         return res.json({
