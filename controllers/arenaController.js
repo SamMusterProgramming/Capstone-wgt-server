@@ -866,7 +866,7 @@ export const toggleArenaFollower = async (req, res) => {
             authorId: owner_id,
             type: "performance_added",
             category: "arena",
-            text: "Added a performance to an arena.",
+            text: "posted a  new performance in their arena.",
             media: [
               {
                 type: "video",

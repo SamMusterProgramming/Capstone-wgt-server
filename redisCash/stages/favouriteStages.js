@@ -10,8 +10,12 @@ export const favouriteStages = async (userId, refreshCache = false) => {
   try {
     if (!refreshCache) {
       const cached = await redis.get(cacheKey);
-
-      if (cached) return JSON.parse(cached);
+    
+      if (cached) {
+        return typeof cached === "string"
+          ? JSON.parse(cached)
+          : cached;
+      }
     }
 
     if (!mongoose.Types.ObjectId.isValid(userId)) {
