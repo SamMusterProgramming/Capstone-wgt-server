@@ -2,7 +2,7 @@ import redis from "../../../../config/redis.js";
 
 
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 15;
 const SPOTLIGHT_TTL = {
     global: 60 * 60 * 8,       // 8 hours
     regional: 60 * 60 * 4,     // 4 hours

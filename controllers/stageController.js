@@ -168,21 +168,44 @@ export const getStageById = async (req, res) => {
 }
 
 export const getStagesByRegion = async (req, res) => {
-    try {
-      const { region } = req.params; 
-      const normalizedCountry = region.length == 2 ? region.toUpperCase() : region;
-      const stages = await regionalStages(normalizedCountry)
-  
-      return res.status(200).json(stages);
-  
-    } catch (error) {
-      console.error("Error fetching region stages:", error);
-      return res.status(500).json({
+  try {
+    const { region } = req.params;
+
+    // ==========================================
+    // VALIDATE REGION
+    // ==========================================
+
+    if (!region || typeof region !== "string") {
+      return res.status(400).json({
         success: false,
-        message: "Server error while fetching region stages",
+        message: "A valid region is required.",
       });
     }
+
+    // ==========================================
+    // NORMALIZE REGION
+    // ==========================================
+
+    const normalizedRegion =
+      region.trim().toUpperCase();
+
+    // ==========================================
+    // FETCH REGIONAL STAGES
+    // ==========================================
+
+    const stages = await regionalStages(normalizedRegion);
+
+    return res.status(200).json(stages);
+
+  } catch (error) {
+    console.error("Error fetching region stages:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching region stages",
+    });
   }
+};
 
 export const getAllStages = async(req,res)=> {
     const stages = await stageModel.find({}).limit(60);  

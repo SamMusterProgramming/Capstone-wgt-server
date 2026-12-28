@@ -504,72 +504,85 @@ export const getArenaById = async (req, res) => {
 }
 
 
+// export const getLocalArenas = async (req, res) => {
+//   try {   
+//     const countryCode  = req.params.id
+//     const { userId } = req.body;
+//     const arenas = await localArenas(countryCode , true)
+//     return res.status(200).json(arenas);
+//   } catch (err) {
+//     console.log(err);
+//     return res.status(500).json({
+//       message: "Failed to load local arenas",
+//     });
+//   }
+// };
+
+
+
 export const getLocalArenas = async (req, res) => {
-  try {   
-    const countryCode  = req.params.id
-    const { userId } = req.body;
-    const arenas = await localArenas(countryCode , true)
-    return res.status(200).json(arenas);
+  try {
+    const countryCode = req.params.id;
+
+    const {
+      cursor = null,
+      limit = 10,
+      talentType = null,
+    } = req.query;
+
+    const result = await localArenas(
+      countryCode,
+      cursor,
+      limit,
+      false,
+      talentType
+    );
+
+    return res.status(200).json(result);
+
   } catch (err) {
-    console.log(err);
+    console.error("Get local arenas error:", err);
+
+    if (err.code === "INVALID_CURSOR") {
+      return res.status(400).json({
+        message: "Invalid pagination cursor",
+      });
+    }
+
     return res.status(500).json({
       message: "Failed to load local arenas",
     });
   }
 };
+
 
 
 export const getUserFollowedArenas = async (req, res) => {
-  try {   
+  try {
     const { userId, page = 1 } = req.query;
-    const result = await userFollowedArenas(
-      userId,
-      page,
-      10,
-      true
+    const followedArenaIds = await userFollowedArenas(userId);
+    if (!followedArenaIds?.length) {
+      return res.status(200).json([]);
+    }
+    const arenas = await Promise.all(
+      followedArenaIds.map((arenaId) =>
+        arenaById(arenaId.toString(), false)
+      )
     );
-    const arenaIds = result.map(arena => arena._id);
-    const [followers, stars] = await Promise.all([
-            arenaFollowerModel.find(
-                {
-                    user_id: userId,
-                    arena_id: { $in: arenaIds },
-                },
-                {
-                    arena_id: 1,
-                    _id: 0,
-                }
-            ),  
-            arenaStarModel.find(
-                {
-                    user_id: userId,
-                    arena_id: { $in: arenaIds },
-                },
-                {  
-                    arena_id: 1,
-                    _id: 0,
-                }
-            ),
-        ]);
-    const followedSet = new Set(
-            followers.map(item => item.arena_id.toString())
-          );
-    const starredSet = new Set(
-            stars.map(item => item.arena_id.toString())
-        );
-    const arenas = result.map(arena => ({
-            ...arena,
-            isFollower: followedSet.has(arena._id.toString()),
-            isStarred: starredSet.has(arena._id.toString()),
-        }));
-    return res.status(200).json(arenas);
-  } catch (err) {
-    console.log(err);
+
+    return res.status(200).json(
+      arenas.filter(Boolean)
+    );
+
+  } catch (error) {
+    console.error("Get followed arenas error:", error); 
     return res.status(500).json({
-      message: "Failed to load local arenas",
+      message: "Server error",
     });
   }
 };
+
+
 
 //star arena , toggleStar
 export const isUserStarredArena = async (req, res) => {
@@ -1393,7 +1406,7 @@ export const getLocalSpotlightPerformances = async (req,res) => {
               message:"Country code is required"
           });
       }
-  
+      
       const cacheKey = `spotlight:local:${countryCode}:page:${page}`;
       const cached = await redis.get(cacheKey);
       // console.log(cached)
@@ -1422,6 +1435,106 @@ export const getLocalSpotlightPerformances = async (req,res) => {
       return res.status(500).json({
           success:false,
           message:"Server error"
+      });
+  }
+};
+
+
+
+export const getFilteredLocalSpotlightPerformances = async (req, res) => {
+  try {
+      const {
+          countryCode,
+          talentType,
+      } = req.query;
+
+      if (!countryCode) {
+          return res.status(400).json({
+              success: false,
+              message: "Country code is required",
+          });
+      }
+
+      if (!talentType) {
+          return res.status(400).json({
+              success: false,
+              message: "Talent type is required",
+          });
+      }
+
+      const normalizedCountry = countryCode.toUpperCase();
+
+      const baseKey = `spotlight:local:${normalizedCountry}`;
+
+      // 1. Get spotlight metadata
+      const cachedMeta = await redis.get(`${baseKey}:meta`);
+
+      if (!cachedMeta) {
+          return res.status(200).json({
+              success: true,
+              performances: [],
+              total: 0,
+          });
+      }
+
+      const meta =
+          typeof cachedMeta === "string"
+              ? JSON.parse(cachedMeta)
+              : cachedMeta;
+
+      if (!meta.totalPages || meta.totalPages === 0) {
+          return res.status(200).json({
+              success: true,
+              performances: [],
+              total: 0,
+          });
+      }
+
+      // 2. Generate all Redis page keys
+      const pageKeys = Array.from(
+          { length: meta.totalPages },
+          (_, index) => `${baseKey}:page:${index + 1}`
+      );
+
+      // 3. Retrieve all pages
+      const cachedPages = await Promise.all(
+          pageKeys.map(key => redis.get(key))
+      );
+
+      // 4. Combine all pages
+      const allPerformances = cachedPages.flatMap(cached => {
+          if (!cached) return [];
+
+          return typeof cached === "string"
+              ? JSON.parse(cached)
+              : cached;
+      });
+
+      // 5. Filter by talent type
+      const performances = allPerformances.filter(
+          performance =>
+              performance.arena?.talentType === talentType
+      );
+
+      // 6. Return complete filtered results
+      return res.status(200).json({
+          success: true,
+          countryCode: normalizedCountry,
+          talentType,
+          total: performances.length,
+          performances,
+          updatedAt: meta.updatedAt || null,
+      });
+
+  } catch (error) {
+      console.error(
+          "Filtered Local Spotlight Error:",
+          error
+      );
+
+      return res.status(500).json({
+          success: false,
+          message: "Server error",
       });
   }
 };
