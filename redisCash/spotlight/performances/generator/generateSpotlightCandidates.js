@@ -1,96 +1,101 @@
 import arenaPostModel from "../../../../models/arenaPost.js";
 
+import {
+  MAX_SPOTLIGHT,
+} from "../spotlightConfig/spotlightConfig.js";
 
 
 const generateSpotlightCandidates = async (filter = {}) => {
-    const minScore =
-    Object.keys(filter).length > 0 ? 0 : 0;
-    const performances = await arenaPostModel.aggregate([
-        {
-            $match: {
-                spotlightScore: {
-                    $gt: minScore
-                },
-                ...filter
-            }
+  const performances = await arenaPostModel.aggregate([
+    {
+      $match: {
+        spotlightScore: {
+          $gt: 0,
         },
-        {
-            $sort: {
-                spotlightScore: -1
-            }
+        ...filter,
+      },
+    },
+
+    {
+      $sort: {
+        spotlightScore: -1,
+      },
+    },
+
+    {
+      $limit: MAX_SPOTLIGHT,
+    },
+
+    // Arena data
+    {
+      $lookup: {
+        from: "arenas",
+        localField: "arena_id",
+        foreignField: "_id",
+        as: "arena",
+      },
+    },
+
+    {
+      $unwind: "$arena",
+    },
+
+    // Owner data
+    {
+      $lookup: {
+        from: "users",
+        localField: "owner_id",
+        foreignField: "_id",
+        as: "owner",
+      },
+    },
+
+    {
+      $unwind: "$owner",
+    },
+
+    {
+      $project: {
+        _id: 1,
+        spotlightScore: 1,
+        caption: 1,
+        media: 1,
+        viewCount: 1,
+        fireCount: 1,
+        commentCount: 1,
+        shareCount: 1,
+        createdAt: 1,
+
+        globalSpotlight: 1,
+        regionalSpotlight: 1,
+        localSpotlight: 1,
+
+        arena: {
+          _id: "$arena._id",
+          arenaName: "$arena.arenaName",
+          talentType: "$arena.talentType",
+          region: "$arena.region",
+          country: "$arena.country",
+          profileImage: "$arena.profileImage",
+          coverImage: "$arena.coverImage",
+          verified: "$arena.verified",
         },
-        {
-            $limit: 500
+
+        owner: {
+          _id: "$owner._id",
+          name: "$owner.name",
+          username: "$owner.username",
+          profileImage: "$owner.profileImage",
+          coverImage: "$owner.coverImage",
+          city: "$owner.city",
+          state: "$owner.state",
+          country: "$owner.country",
         },
+      },
+    },
+  ]);
 
-
-        // Arena data
-        {
-            $lookup: {
-                from: "arenas",
-                localField: "arena_id",
-                foreignField: "_id",
-                as: "arena"
-            }
-        },
-
-        {
-            $unwind: "$arena"
-        },
-
-
-        // Owner data
-        {
-            $lookup: {
-                from: "users",
-                localField: "owner_id",
-                foreignField: "_id",
-                as: "owner"
-            }
-        },
-
-        {
-            $unwind: "$owner"
-        },
-
-
-        {
-            $project: {
-                _id:1,
-                spotlightScore:1,
-                caption:1,
-                media:1,
-                viewCount:1,
-                fireCount:1,
-                commentCount:1,
-                shareCount:1,
-                createdAt:1,
-                globalSpotlight:1,
-                regionalSpotlight:1,
-                globalSpotlight :1 ,
-                arena:{
-                    _id:"$arena._id",
-                    arenaName:"$arena.arenaName",
-                    talentType:"$arena.talentType",
-                    region:"$arena.region",
-                    country:"$arena.country",
-                    profileImage:"$arena.profileImage",
-                    coverImage:"$arena.coverImage",
-                    verified:"$arena.verified"
-                },
-                owner:{
-                    _id:"$owner._id",
-                    name:"$owner.name",
-                    username:"$owner.username",
-                    profileImage:"$owner.profileImage",
-                    coverImage:"$owner.coverImage",
-                    city:"$owner.city",
-                    state:"$owner.state",
-                    country:"$owner.country"
-                }
-            }
-        }
-    ]);
-    return performances;
+  return performances;
 };
+
 export default generateSpotlightCandidates;

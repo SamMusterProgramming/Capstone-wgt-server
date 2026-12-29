@@ -675,3 +675,266 @@ export const getFriendsJournal = async (req, res) => {
     }
   };
   
+
+
+  
+export const getJournalPerformances = async (req, res) => {
+    try {
+      const userId = req.params.id;
+  
+      if (!mongoose.Types.ObjectId.isValid(userId)) {
+        return res.status(400).json({ error: "Invalid user ID" });
+      }
+  
+      const LIMIT = 50;
+      const BATCH_SIZE = 50;
+  
+      const currentUserId = new mongoose.Types.ObjectId(userId);
+  
+      // ----------------------------------------
+      // GET FRIENDS
+      // ----------------------------------------
+  
+      const friendsResult = await userFriends(userId);
+  
+      const friendIds = [
+        ...new Set(
+          (friendsResult?.users || [])
+            .map((friend) => friend._id?.toString())
+            .filter(
+              (id) =>
+                id &&
+                mongoose.Types.ObjectId.isValid(id) &&
+                id !== userId
+            )
+        ),
+      ].map((id) => new mongoose.Types.ObjectId(id));
+  
+      // ----------------------------------------
+      // BUILD ACCESS QUERY
+      // ----------------------------------------
+  
+      const feedSources = [
+        {
+          authorId: currentUserId,
+        },
+  
+        ...(friendIds.length
+          ? [
+              {
+                authorId: { $in: friendIds },
+                visibility: { $in: ["public", "friends"] },
+              },
+            ]
+          : []),
+      ];
+  
+      const query = {
+        isDeleted: false,
+        category: "arena",
+        type: "performance_added",
+        $or: feedSources,
+      };
+  
+      // ----------------------------------------
+      // HELPERS
+      // ----------------------------------------
+  
+      const getId = (value) => value?.toString();
+  
+      const findById = (items, id) =>
+        items?.find(
+          (item) => getId(item._id) === getId(id)
+        ) || null;
+  
+      const safeResolve = async (resolver, id, refresh = false) => {
+        try {
+          return await resolver(id, refresh);
+        } catch (error) {
+          console.error(
+            `Journal performance resolution failed (${id}):`,
+            error
+          );
+  
+          return null;
+        }
+      };
+  
+      // ----------------------------------------
+      // RESOLVE A RAW BATCH
+      // ----------------------------------------
+  
+      const resolveBatch = async (batch) => {
+        const authorIds = [
+          ...new Set(
+            batch.map((item) => getId(item.authorId))
+          ),
+        ];
+  
+        const arenaIds = [
+          ...new Set(
+            batch
+              .filter((item) => item.target)
+              .map((item) => getId(item.target))
+          ),
+        ];
+  
+        // AUTHORS
+        const authorResults = await Promise.all(
+          authorIds.map(async (id) => [
+            id,
+            await safeResolve(userProfile, id),
+          ])
+        );
+  
+        const authorMap = new Map(authorResults);
+  
+        // ARENAS
+        const arenaResults = await Promise.all(
+          arenaIds.map(async (id) => {
+            let arena = await safeResolve(arenaById, id);
+  
+            const referencedPosts = batch.filter(
+              (item) =>
+                getId(item.target) === id &&
+                item.postId
+            );
+  
+            const missingPost =
+              !arena ||
+              referencedPosts.some(
+                (item) =>
+                  !findById(arena.posts, item.postId)
+              );
+  
+            if (missingPost) {
+              arena = await safeResolve(arenaById, id, true);
+            }
+  
+            return [id, arena];
+          })
+        );
+  
+        const arenaMap = new Map(arenaResults);
+  
+        return { authorMap, arenaMap };
+      };
+  
+      // ----------------------------------------
+      // BUILD PERFORMANCE
+      // ----------------------------------------
+  
+      const buildPerformance = (journal, maps) => {
+        const author = maps.authorMap.get(
+          getId(journal.authorId)
+        );
+  
+        const arena = maps.arenaMap.get(
+          getId(journal.target)
+        );
+  
+        if (!author || !arena || !journal.postId) {
+          return null;
+        }
+  
+        const post = findById(
+          arena.posts,
+          journal.postId
+        );
+  
+        if (!post) return null;
+  
+        return {
+          ...post,
+          arena,
+          journalEntryId: journal._id,
+          journalCreatedAt: journal.createdAt,
+          journalAuthor: author,
+        };
+      };
+  
+      // ----------------------------------------
+      // FETCH UNTIL WE HAVE 50 VALID PERFORMANCES
+      // ----------------------------------------
+  
+      const performances = [];
+  
+      let scanCursor = null;
+  
+      while (performances.length < LIMIT) {
+        const batchQuery = { ...query };
+  
+        if (scanCursor) {
+          batchQuery.$and = [
+            {
+              $or: [
+                {
+                  createdAt: {
+                    $lt: scanCursor.createdAt,
+                  },
+                },
+                {
+                  createdAt: scanCursor.createdAt,
+                  _id: {
+                    $lt: scanCursor._id,
+                  },
+                },
+              ],
+            },
+          ];
+        }
+  
+        const batch = await journalModel
+          .find(batchQuery)
+          .sort({
+            createdAt: -1,
+            _id: -1,
+          })
+          .limit(BATCH_SIZE)
+          .lean();
+  
+        if (!batch.length) break;
+  
+        const maps = await resolveBatch(batch);
+  
+        for (const journal of batch) {
+          const performance = buildPerformance(
+            journal,
+            maps
+          );
+  
+          if (performance) {
+            performances.push(performance);
+          }
+  
+          scanCursor = {
+            createdAt: journal.createdAt,
+            _id: journal._id,
+          };
+  
+          if (performances.length === LIMIT) {
+            break;
+          }
+        }
+  
+        if (batch.length < BATCH_SIZE) break;
+      }
+  
+      // ----------------------------------------
+      // RETURN
+      // ----------------------------------------
+  
+      return res.status(200).json({
+        performances,
+        count: performances.length,
+      });
+  
+    } catch (error) {
+      console.error("getJournalPerformances error:", error);
+  
+      return res.status(500).json({
+        error: "Failed to retrieve Journal performances",
+      });
+    }
+  };
+  

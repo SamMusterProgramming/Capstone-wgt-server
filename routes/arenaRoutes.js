@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { addArenaPostComments, addPerformanceToArena, addPostView, createArena,
          deleteArena, deleteArenaPostComment, deletePostFromArena, getArenaById, getArenaByProfile,
-         getArenaByUser, getArenaPostComments, getFilteredLocalSpotlightPerformances, getGlobalSpotlightPerformances,
+         getArenaByUser, getArenaPostComments, getFilteredGlobalSpotlightPerformances, getFilteredLocalSpotlightPerformances, getFilteredRegionalSpotlightPerformances, getGlobalSpotlightPerformances,
          getLocalArenas, getLocalSpotlightPerformances, getPostsArena, getRegionalSpotlightPerformances, 
          getSpotlightByUser, 
          getUserFollowedArenas, 
@@ -26,6 +26,16 @@ route.get('/local/arena/:id' , protect , getLocalArenas)
 route.get('/global/spotlightPerformances' , protect , getGlobalSpotlightPerformances)
 route.get('/regional/spotlightPerformances' , protect , getRegionalSpotlightPerformances)
 route.get('/local/spotlightPerformances' , protect , getLocalSpotlightPerformances)
+
+route.get(
+    "/global/filteredSpotlightPerformances",
+    getFilteredGlobalSpotlightPerformances
+  );
+route.get(
+    "/regional/filteredSpotlightPerformances",
+    getFilteredRegionalSpotlightPerformances
+  );
+  
 route.get('/local/filteredSpotlightPerformances' , protect , getFilteredLocalSpotlightPerformances)
 
 route.get("/following",protect, getUserFollowedArenas);

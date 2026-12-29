@@ -1303,238 +1303,808 @@ export const addPostView = async(req,res)=>{
 
   // getting spotlight arenas , performances , global , regional 
 
-  export const getGlobalSpotlightPerformances = async(req,res)=>{
+  const SPOTLIGHT_PAGE_SIZE = 50;
 
-    try {
+const parseRedisValue = (value) => {
+  if (!value) return null;
 
-        const page =
-            Number(req.query.page) || 1;
-        const key = `spotlight:global:page:${page}`;
-        const cached = await redis.get(key);
-        if(!cached){
-            return res.status(200).json({
-                page,
-                limit:50,
-                performances:[]
-            });
-        
-        }
-        const performances =
-                        typeof cached === "string"
-                        ? JSON.parse(cached)
-                        : cached;
-        return res.status(200).json({
-            page,
-            limit:50,
-            performances
-        });
-
-    } catch(error){
-        console.log(error);
-        res.status(500).json({
-            message:"Server error"
-        });
-
-    }
-
-}
-
-
-export const getRegionalSpotlightPerformances = async (req,res) => {
-    try {
-        const {
-            page,
-            countryCode
-        } = req.query;
-        if(!countryCode){
-            return res.status(400).json({
-                success:false,
-                message:"Country code is required"
-            });
-        }
-        // Convert country code into spotlight region
-        const region =  getSpotlightRegion(countryCode);
-        if(!region){
-            return res.status(400).json({
-                success:false,
-                message:"Region not supported"
-            });
-        }
-        const cacheKey = `spotlight:regional:${region}:page:${page}`;
-        const cached = await redis.get(cacheKey);
-        if(!cached){
-            return res.status(200).json({
-                success:true,
-                message: "Regional spotlight not available",
-                performances :[]
-            });
-        }
-        const performances =
-                        typeof cached === "string"
-                        ? JSON.parse(cached)
-                        : cached;
-        return res.status(200).json({
-            success:true,
-            region,
-            page:Number(page),
-            performances,
-            hasMore:
-            performances.length === 50
-        });
-    } catch(error){
-        console.error(
-            "Regional Spotlight Error:",
-            error
-        );
-        return res.status(500).json({
-            success:false,
-            message:"Server error"
-        });
-    }
+  return typeof value === "string"
+    ? JSON.parse(value)
+    : value;
 };
 
-export const getLocalSpotlightPerformances = async (req,res) => {
-  try {
-      const {
-          page,
-          countryCode
-      } = req.query;
+const getPositivePage = (value) => {
+  const page = Number.parseInt(value, 10);
 
-      if(!countryCode){
-          return res.status(400).json({
-              success:false,
-              message:"Country code is required"
-          });
-      }
-      
-      const cacheKey = `spotlight:local:${countryCode}:page:${page}`;
-      const cached = await redis.get(cacheKey);
-      // console.log(cached)
-      if(!cached){
-          return res.status(200).json({
-              success:true,
-              message: "Regional spotlight not available",
-              performances :[]
-          });
-      }
-      const performances =
-                      typeof cached === "string"
-                      ? JSON.parse(cached)
-                      : cached;
-      return res.status(200).json({
-          success:true,
-          page:Number(page),
-          performances,
-          hasMore: performances.length === 50
-      });
-  } catch(error){
-      console.error(
-          "Regional Spotlight Error:",
-          error
-      );
-      return res.status(500).json({
-          success:false,
-          message:"Server error"
-      });
+  return Number.isInteger(page) && page > 0 ? page : 1;
+};
+
+const getSpotlightPage = async ({
+  baseKey,
+  page,
+}) => {
+  const meta = parseRedisValue(
+    await redis.get(`${baseKey}:meta`)
+  );
+
+  const totalPages = Number(meta?.totalPages) || 0;
+
+  const limit =
+    Number(meta?.pageSize || meta?.limit) ||
+    SPOTLIGHT_PAGE_SIZE;
+
+  if (totalPages > 0 && page > totalPages) {
+    return {
+      page,
+      limit,
+      totalPages,
+      hasMore: false,
+      performances: [],
+    };
+  }
+
+  const cached = parseRedisValue(
+    await redis.get(`${baseKey}:page:${page}`)
+  );
+
+  const performances = Array.isArray(cached)
+    ? cached
+    : [];
+
+  // Prefer metadata. The length check is a fallback for
+  // older Spotlight caches that don't have metadata.
+  const hasMore = totalPages > 0
+    ? page < totalPages
+    : performances.length >= limit;
+
+  return {
+    page,
+    limit,
+    totalPages,
+    hasMore,
+    performances,
+  };
+};
+
+
+
+//   export const getGlobalSpotlightPerformances = async(req,res)=>{
+
+//     try {
+
+//         const page =
+//             Number(req.query.page) || 1;
+//         const key = `spotlight:global:page:${page}`;
+//         const cached = await redis.get(key);
+//         if(!cached){
+//             return res.status(200).json({
+//                 page,
+//                 limit:50,
+//                 performances:[]
+//             });
+        
+//         }
+//         const performances =
+//                         typeof cached === "string"
+//                         ? JSON.parse(cached)
+//                         : cached;
+//         return res.status(200).json({
+//             page,
+//             limit:50,
+//             performances
+//         });
+
+//     } catch(error){
+//         console.log(error);
+//         res.status(500).json({
+//             message:"Server error"
+//         });
+
+//     }
+
+// }
+
+export const getGlobalSpotlightPerformances = async (req, res) => {
+  try {
+    const page = getPositivePage(req.query.page);
+
+    const result = await getSpotlightPage({
+      baseKey: "spotlight:global",
+      page,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    console.error("Global Spotlight Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
   }
 };
 
 
 
-export const getFilteredLocalSpotlightPerformances = async (req, res) => {
+// export const getRegionalSpotlightPerformances = async (req,res) => {
+//     try {
+//         const {
+//             page,
+//             countryCode
+//         } = req.query;
+//         if(!countryCode){
+//             return res.status(400).json({
+//                 success:false,
+//                 message:"Country code is required"
+//             });
+//         }
+//         // Convert country code into spotlight region
+//         const region =  getSpotlightRegion(countryCode);
+//         if(!region){
+//             return res.status(400).json({
+//                 success:false,
+//                 message:"Region not supported"
+//             });
+//         }
+//         const cacheKey = `spotlight:regional:${region}:page:${page}`;
+//         const cached = await redis.get(cacheKey);
+//         if(!cached){
+//             return res.status(200).json({
+//                 success:true,
+//                 message: "Regional spotlight not available",
+//                 performances :[]
+//             });
+//         }
+//         const performances =
+//                         typeof cached === "string"
+//                         ? JSON.parse(cached)
+//                         : cached;
+//         return res.status(200).json({
+//             success:true,
+//             region,
+//             page:Number(page),
+//             performances,
+//             hasMore:
+//             performances.length === 50
+//         });
+//     } catch(error){
+//         console.error(
+//             "Regional Spotlight Error:",
+//             error
+//         );
+//         return res.status(500).json({
+//             success:false,
+//             message:"Server error"
+//         });
+//     }
+// };
+
+export const getRegionalSpotlightPerformances = async (req, res) => {
   try {
-      const {
-          countryCode,
-          talentType,
-      } = req.query;
+    const page = getPositivePage(req.query.page);
 
-      if (!countryCode) {
-          return res.status(400).json({
-              success: false,
-              message: "Country code is required",
-          });
-      }
+    const countryCode = req.query.countryCode
+      ?.trim()
+      .toUpperCase();
 
-      if (!talentType) {
-          return res.status(400).json({
-              success: false,
-              message: "Talent type is required",
-          });
-      }
-
-      const normalizedCountry = countryCode.toUpperCase();
-
-      const baseKey = `spotlight:local:${normalizedCountry}`;
-
-      // 1. Get spotlight metadata
-      const cachedMeta = await redis.get(`${baseKey}:meta`);
-
-      if (!cachedMeta) {
-          return res.status(200).json({
-              success: true,
-              performances: [],
-              total: 0,
-          });
-      }
-
-      const meta =
-          typeof cachedMeta === "string"
-              ? JSON.parse(cachedMeta)
-              : cachedMeta;
-
-      if (!meta.totalPages || meta.totalPages === 0) {
-          return res.status(200).json({
-              success: true,
-              performances: [],
-              total: 0,
-          });
-      }
-
-      // 2. Generate all Redis page keys
-      const pageKeys = Array.from(
-          { length: meta.totalPages },
-          (_, index) => `${baseKey}:page:${index + 1}`
-      );
-
-      // 3. Retrieve all pages
-      const cachedPages = await Promise.all(
-          pageKeys.map(key => redis.get(key))
-      );
-
-      // 4. Combine all pages
-      const allPerformances = cachedPages.flatMap(cached => {
-          if (!cached) return [];
-
-          return typeof cached === "string"
-              ? JSON.parse(cached)
-              : cached;
+    if (!countryCode) {
+      return res.status(400).json({
+        success: false,
+        message: "Country code is required",
       });
+    }
 
-      // 5. Filter by talent type
-      const performances = allPerformances.filter(
-          performance =>
-              performance.arena?.talentType === talentType
-      );
+    const region = getSpotlightRegion(countryCode);
 
-      // 6. Return complete filtered results
+    if (!region) {
+      return res.status(400).json({
+        success: false,
+        message: "Region not supported",
+      });
+    }
+
+    const result = await getSpotlightPage({
+      baseKey: `spotlight:regional:${region}`,
+      page,
+    });
+
+    return res.status(200).json({
+      success: true,
+      region,
+      countryCode,
+      ...result,
+    });
+  } catch (error) {
+    console.error("Regional Spotlight Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+// export const getLocalSpotlightPerformances = async (req,res) => {
+//   try {
+//       const {
+//           page,
+//           countryCode
+//       } = req.query;
+
+//       if(!countryCode){
+//           return res.status(400).json({
+//               success:false,
+//               message:"Country code is required"
+//           });
+//       }
+      
+//       const cacheKey = `spotlight:local:${countryCode}:page:${page}`;
+//       const cached = await redis.get(cacheKey);
+//       // console.log(cached)
+//       if(!cached){
+//           return res.status(200).json({
+//               success:true,
+//               message: "Regional spotlight not available",
+//               performances :[]
+//           });
+//       }
+//       const performances =
+//                       typeof cached === "string"
+//                       ? JSON.parse(cached)
+//                       : cached;
+//       return res.status(200).json({
+//           success:true,
+//           page:Number(page),
+//           performances,
+//           hasMore: performances.length === 50
+//       });
+//   } catch(error){
+//       console.error(
+//           "Regional Spotlight Error:",
+//           error
+//       );
+//       return res.status(500).json({
+//           success:false,
+//           message:"Server error"
+//       });
+//   }
+// };
+
+export const getLocalSpotlightPerformances = async (req, res) => {
+  try {
+    const page = getPositivePage(req.query.page);
+
+    const countryCode = req.query.countryCode
+      ?.trim()
+      .toUpperCase();
+
+    if (!countryCode) {
+      return res.status(400).json({
+        success: false,
+        message: "Country code is required",
+      });
+    }
+
+    const result = await getSpotlightPage({
+      baseKey: `spotlight:local:${countryCode}`,
+      page,
+    });
+
+    return res.status(200).json({
+      success: true,
+      countryCode,
+      ...result,
+    });
+  } catch (error) {
+    console.error("Local Spotlight Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+
+// export const getFilteredLocalSpotlightPerformances = async (req, res) => {
+//   try {
+//       const {
+//           countryCode,
+//           talentType,
+//       } = req.query;
+
+//       if (!countryCode) {
+//           return res.status(400).json({
+//               success: false,
+//               message: "Country code is required",
+//           });
+//       }
+
+//       if (!talentType) {
+//           return res.status(400).json({
+//               success: false,
+//               message: "Talent type is required",
+//           });
+//       }
+
+//       const normalizedCountry = countryCode.toUpperCase();
+
+//       const baseKey = `spotlight:local:${normalizedCountry}`;
+
+//       // 1. Get spotlight metadata
+//       const cachedMeta = await redis.get(`${baseKey}:meta`);
+
+//       if (!cachedMeta) {
+//           return res.status(200).json({
+//               success: true,
+//               performances: [],
+//               total: 0,
+//           });
+//       }
+
+//       const meta =
+//           typeof cachedMeta === "string"
+//               ? JSON.parse(cachedMeta)
+//               : cachedMeta;
+
+//       if (!meta.totalPages || meta.totalPages === 0) {
+//           return res.status(200).json({
+//               success: true,
+//               performances: [],
+//               total: 0,
+//           });
+//       }
+
+//       // 2. Generate all Redis page keys
+//       const pageKeys = Array.from(
+//           { length: meta.totalPages },
+//           (_, index) => `${baseKey}:page:${index + 1}`
+//       );
+
+//       // 3. Retrieve all pages
+//       const cachedPages = await Promise.all(
+//           pageKeys.map(key => redis.get(key))
+//       );
+
+//       // 4. Combine all pages
+//       const allPerformances = cachedPages.flatMap(cached => {
+//           if (!cached) return [];
+
+//           return typeof cached === "string"
+//               ? JSON.parse(cached)
+//               : cached;
+//       });
+
+//       // 5. Filter by talent type
+//       const performances = allPerformances.filter(
+//           performance =>
+//               performance.arena?.talentType === talentType
+//       );
+
+//       // 6. Return complete filtered results
+//       return res.status(200).json({
+//           success: true,
+//           countryCode: normalizedCountry,
+//           talentType,
+//           total: performances.length,
+//           performances,
+//           updatedAt: meta.updatedAt || null,
+//       });
+
+//   } catch (error) {
+//       console.error(
+//           "Filtered Local Spotlight Error:",
+//           error
+//       );
+
+//       return res.status(500).json({
+//           success: false,
+//           message: "Server error",
+//       });
+//   }
+// };
+
+export const getFilteredGlobalSpotlightPerformances = async (req, res) => {
+  try {
+    const countryCode = req.query.countryCode
+      ?.trim()
+      .toUpperCase() || null;
+
+    const talentType = req.query.talentType?.trim();
+    const page = getPositivePage(req.query.page);
+
+    if (!talentType) {
+      return res.status(400).json({
+        success: false,
+        message: "Talent type is required",
+      });
+    }
+
+    const baseKey = "spotlight:global";
+
+    const meta = parseRedisValue(
+      await redis.get(`${baseKey}:meta`)
+    );
+
+    // Use the page size recorded by the cache writer.
+    const limit =
+      Number(meta?.pageSize) || SPOTLIGHT_PAGE_SIZE;
+
+    const totalPages = Number(meta?.totalPages) || 0;
+
+    if (!totalPages) {
       return res.status(200).json({
-          success: true,
-          countryCode: normalizedCountry,
-          talentType,
-          total: performances.length,
-          performances,
-          updatedAt: meta.updatedAt || null,
+        success: true,
+        countryCode,
+        talentType,
+        page,
+        limit,
+        totalPages: 0,
+        total: 0,
+        hasMore: false,
+        performances: [],
+        updatedAt: meta?.updatedAt || null,
       });
+    }
+
+    const pageKeys = Array.from(
+      { length: totalPages },
+      (_, index) => `${baseKey}:page:${index + 1}`
+    );
+
+    const cachedPages = await Promise.all(
+      pageKeys.map(key => redis.get(key))
+    );
+
+    const allPerformances = cachedPages.flatMap(cached => {
+      const parsed = parseRedisValue(cached);
+      return Array.isArray(parsed) ? parsed : [];
+    });
+
+    const filteredPerformances = allPerformances.filter(
+      performance =>
+        performance.arena?.talentType === talentType
+    );
+
+    const total = filteredPerformances.length;
+    const startIndex = (page - 1) * limit;
+
+    const performances = filteredPerformances.slice(
+      startIndex,
+      startIndex + limit
+    );
+
+    return res.status(200).json({
+      success: true,
+      countryCode,
+      talentType,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: startIndex + performances.length < total,
+      performances,
+      updatedAt: meta?.updatedAt || null,
+    });
 
   } catch (error) {
-      console.error(
-          "Filtered Local Spotlight Error:",
-          error
-      );
+    console.error("Filtered Global Spotlight Error:", error);
 
-      return res.status(500).json({
-          success: false,
-          message: "Server error",
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+export const getFilteredRegionalSpotlightPerformances = async (req, res) => {
+  try {
+    const countryCode = req.query.countryCode
+      ?.trim()
+      .toUpperCase();
+
+    const talentType = req.query.talentType?.trim();
+    const page = getPositivePage(req.query.page);
+
+    if (!countryCode) {
+      return res.status(400).json({
+        success: false,
+        message: "Country code is required",
       });
+    }
+
+    if (!talentType) {
+      return res.status(400).json({
+        success: false,
+        message: "Talent type is required",
+      });
+    }
+
+    const region = getSpotlightRegion(countryCode);
+
+    if (!region) {
+      return res.status(400).json({
+        success: false,
+        message: "Region not supported",
+      });
+    }
+
+    const baseKey = `spotlight:regional:${region}`;
+
+    const meta = parseRedisValue(
+      await redis.get(`${baseKey}:meta`)
+    );
+
+    const limit =
+      Number(meta?.pageSize) || SPOTLIGHT_PAGE_SIZE;
+
+    const totalPages = Number(meta?.totalPages) || 0;
+
+    if (!totalPages) {
+      return res.status(200).json({
+        success: true,
+        region,
+        countryCode,
+        talentType,
+        page,
+        limit,
+        totalPages: 0,
+        total: 0,
+        hasMore: false,
+        performances: [],
+        updatedAt: meta?.updatedAt || null,
+      });
+    }
+
+    const pageKeys = Array.from(
+      { length: totalPages },
+      (_, index) => `${baseKey}:page:${index + 1}`
+    );
+
+    const cachedPages = await Promise.all(
+      pageKeys.map(key => redis.get(key))
+    );
+
+    const allPerformances = cachedPages.flatMap(cached => {
+      const parsed = parseRedisValue(cached);
+      return Array.isArray(parsed) ? parsed : [];
+    });
+
+    const filteredPerformances = allPerformances.filter(
+      performance =>
+        performance.arena?.talentType === talentType
+    );
+
+    const total = filteredPerformances.length;
+    const startIndex = (page - 1) * limit;
+
+    const performances = filteredPerformances.slice(
+      startIndex,
+      startIndex + limit
+    );
+
+    return res.status(200).json({
+      success: true,
+      region,
+      countryCode,
+      talentType,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: startIndex + performances.length < total,
+      performances,
+      updatedAt: meta?.updatedAt || null,
+    });
+
+  } catch (error) {
+    console.error("Filtered Regional Spotlight Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+
+// export const getFilteredGlobalSpotlightPerformances = async (req, res) => {
+//   try {
+//     const countryCode = req.query.countryCode
+//       ?.trim()
+//       .toUpperCase() || null;
+
+//     const talentType = req.query.talentType?.trim();
+//     const page = getPositivePage(req.query.page);
+
+//     if (!talentType) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Talent type is required",
+//       });
+//     }
+
+//     const baseKey = "spotlight:global";
+
+//     const meta = parseRedisValue(
+//       await redis.get(`${baseKey}:meta`)
+//     );
+
+//     const limit =
+//      Number(meta?.pageSize) || SPOTLIGHT_PAGE_SIZE;
+
+//     const totalPages = Number(meta?.totalPages) || 0;
+
+//     if (!totalPages) {
+//       return res.status(200).json({
+//         success: true,
+//         countryCode,
+//         talentType,
+//         page,
+//         limit: SPOTLIGHT_PAGE_SIZE,
+//         totalPages: 0,
+//         total: 0,
+//         hasMore: false,
+//         performances: [],
+//         updatedAt: meta?.updatedAt || null,
+//       });
+//     }
+
+//     const pageKeys = Array.from(
+//       { length: totalPages },
+//       (_, index) => `${baseKey}:page:${index + 1}`
+//     );
+
+//     const cachedPages = await Promise.all(
+//       pageKeys.map(key => redis.get(key))
+//     );
+
+//     const allPerformances = cachedPages.flatMap(cached => {
+//       const parsed = parseRedisValue(cached);
+//       return Array.isArray(parsed) ? parsed : [];
+//     });
+
+//     const filteredPerformances = allPerformances.filter(
+//       performance =>
+//         performance.arena?.talentType === talentType
+//     );
+
+//     const total = filteredPerformances.length;
+
+//     const startIndex = (page - 1) * limit;
+
+//     const performances = filteredPerformances.slice(
+//       startIndex,
+//       startIndex + limit
+//     );
+
+//     return res.status(200).json({
+//       success: true,
+//       countryCode,
+//       talentType,
+//       page,
+//       limit,
+//       total,
+//       totalPages: Math.ceil(total / limit),
+//       hasMore: startIndex + performances.length < total,
+//       performances,
+//       updatedAt: meta?.updatedAt || null,
+//     });
+
+//   } catch (error) {
+//     console.error("Filtered Global Spotlight Error:", error);
+
+//     return res.status(500).json({
+//       success: false,
+//       message: "Server error",
+//     });
+//   }
+// };
+
+
+
+export const getFilteredLocalSpotlightPerformances = async (req, res) => {
+  try {
+    const countryCode = req.query.countryCode
+      ?.trim()
+      .toUpperCase();
+
+    const talentType = req.query.talentType?.trim();
+
+    const page = getPositivePage(req.query.page);
+
+    if (!countryCode) {
+      return res.status(400).json({
+        success: false,
+        message: "Country code is required",
+      });
+    }
+
+    if (!talentType) {
+      return res.status(400).json({
+        success: false,
+        message: "Talent type is required",
+      });
+    }
+
+    const baseKey = `spotlight:local:${countryCode}`;
+
+    const meta = parseRedisValue(
+      await redis.get(`${baseKey}:meta`)
+    );
+
+    const limit =
+      Number(meta?.pageSize) || SPOTLIGHT_PAGE_SIZE;
+
+    const totalPages = Number(meta?.totalPages) || 0;
+
+    if (!totalPages) {
+      return res.status(200).json({
+        success: true,
+        countryCode,
+        talentType,
+        page,
+        limit,
+        totalPages: 0,
+        total: 0,
+        hasMore: false,
+        performances: [],
+        updatedAt: meta?.updatedAt || null,
+      });
+    }
+
+    // Read the existing leaderboard pages.
+    const pageKeys = Array.from(
+      { length: totalPages },
+      (_, index) => `${baseKey}:page:${index + 1}`
+    );
+
+    const cachedPages = await Promise.all(
+      pageKeys.map(key => redis.get(key))
+    );
+
+    const allPerformances = cachedPages.flatMap(cached => {
+      const parsed = parseRedisValue(cached);
+
+      return Array.isArray(parsed) ? parsed : [];
+    });
+
+    // Filter the complete leaderboard before paginating.
+    const filteredPerformances = allPerformances.filter(
+      performance =>
+        performance.arena?.talentType === talentType
+    );
+
+    const total = filteredPerformances.length;
+    const startIndex = (page - 1) * limit;
+
+    const performances = filteredPerformances.slice(
+      startIndex,
+      startIndex + limit
+    );
+
+    return res.status(200).json({
+      success: true,
+      countryCode,
+      talentType,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: startIndex + performances.length < total,
+      performances,
+      updatedAt: meta?.updatedAt || null,
+    });
+
+  } catch (error) {
+    console.error("Filtered Local Spotlight Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
   }
 };

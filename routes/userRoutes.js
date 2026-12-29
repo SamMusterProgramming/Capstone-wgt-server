@@ -17,7 +17,7 @@ import { deleteNotificationById, deleteUserById, getUploadImageUrl, getUploadVid
          updateNotificationById, updateUserInfoById } from '../controllers/userController.js';
 import { getNotifications } from '../controllers/notificationController.js';
 import { deepSearch, searchSuggestions } from '../controllers/searchController.js';
-import { getFriendsJournal } from '../controllers/journalController.js';
+import { getFriendsJournal, getJournalPerformances } from '../controllers/journalController.js';
 // import admin from '../service/firebase.js';
 
 
@@ -84,7 +84,10 @@ route.get("/search/deep", deepSearch);
 
 //journal
 route.get('/journal/:id',protect,getFriendsJournal)
-
+route.get(
+  "/friends-journal/:id/performances",
+  getJournalPerformances
+);
 
 //share
 route.post("/share",protect,shareWithFriends)

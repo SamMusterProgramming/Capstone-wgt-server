@@ -1,104 +1,124 @@
 import redis from "../../../../config/redis.js";
 
+import {
+  SPOTLIGHT_PAGE_SIZE,
+  SPOTLIGHT_TTL,
+} from "../spotlightConfig/spotlightConfig.js";
 
-
-const PAGE_SIZE = 15;
-const SPOTLIGHT_TTL = {
-    global: 60 * 60 * 8,       // 8 hours
-    regional: 60 * 60 * 4,     // 4 hours
-    local: 60 * 60 * 4         // 4 hours
-};
 
 const buildCacheKey = ({
-    type,
-    region,
-    country
-})=>{
+  type,
+  region,
+  country,
+}) => {
+  if (type === "global") {
+    return "spotlight:global";
+  }
 
-    if(type === "global"){
-        return "spotlight:global";
-    }
-    if(type === "regional"){
-        return `spotlight:regional:${region}`;
-    }
-    if(type === "local"){
-        return `spotlight:local:${country}`;
-    }
+  if (type === "regional") {
+    return `spotlight:regional:${region}`;
+  }
+
+  if (type === "local") {
+    return `spotlight:local:${country}`;
+  }
+
+  throw new Error(`Invalid Spotlight type: ${type}`);
 };
 
+
+const parseRedisValue = (value) => {
+  if (!value) return null;
+
+  return typeof value === "string"
+    ? JSON.parse(value)
+    : value;
+};
 
 
 const cacheSpotlightPerformances = async ({
-    performances,
+  performances,
+  type,
+  region = null,
+  country = null,
+}) => {
+  const baseKey = buildCacheKey({
     type,
-    region = null,
-    country = null
-})=>{
+    region,
+    country,
+  });
 
-    const baseKey = buildCacheKey({
-        type,
-        region,
-        country
-    });
-    const ttl = SPOTLIGHT_TTL[type];
-    /*
-        1. Remove old pages
-    */
+  const ttl = SPOTLIGHT_TTL[type];
 
-    const oldKeys = [];
+  if (!ttl) {
+    throw new Error(`Missing Spotlight TTL for type: ${type}`);
+  }
 
-    for(let i = 1; i <= 50; i++){
-        oldKeys.push(
-            `${baseKey}:page:${i}`
-        );
-    }
+  // 1. Read previous metadata before replacing it
+  const previousMeta = parseRedisValue(
+    await redis.get(`${baseKey}:meta`)
+  );
 
-    if(oldKeys.length){
-        await redis.del(
-            ...oldKeys
-        );
-    }
+  // Existing caches have totalPages, so this also cleans
+  // the old 15-item pagination layout.
+  const previousTotalPages =
+    Number(previousMeta?.totalPages) || 0;
 
-    /*
-        2. Create new pages
-    */
-    const totalPages =
-        Math.ceil( performances.length / PAGE_SIZE );
+  const oldPageCount = previousMeta
+    ? previousTotalPages
+    : 50; // Legacy fallback for caches without metadata.
 
-    for( let page = 1; page <= totalPages; page++ ){
-        const start =
-            (page - 1 ) * PAGE_SIZE;
-        const pageData =
-            performances.slice(
-                start,
-                start + PAGE_SIZE
-            );
-        await redis.set(
-            `${baseKey}:page:${page}`,
-            JSON.stringify(pageData),
-            {
-                ex: ttl
-            }
-        );
-    }
-
-    /*
-        3. Store metadata
-        useful for pagination
-    */
-
-    await redis.set(
-        `${baseKey}:meta`,
-        JSON.stringify({
-            totalPages,
-            totalItems: performances.length,
-            updatedAt:new Date()
-        }),
-        {
-            ex:ttl
-        }
+  // 2. Remove previous pages
+  if (oldPageCount > 0) {
+    const oldKeys = Array.from(
+      { length: oldPageCount },
+      (_, index) => `${baseKey}:page:${index + 1}`
     );
 
+    await redis.del(...oldKeys);
+  }
+
+  // 3. Create new pages
+  const totalItems = performances.length;
+
+  const totalPages = Math.ceil(
+    totalItems / SPOTLIGHT_PAGE_SIZE
+  );
+
+  for (let page = 1; page <= totalPages; page++) {
+    const start = (page - 1) * SPOTLIGHT_PAGE_SIZE;
+
+    const pageData = performances.slice(
+      start,
+      start + SPOTLIGHT_PAGE_SIZE
+    );
+
+    await redis.set(
+      `${baseKey}:page:${page}`,
+      JSON.stringify(pageData),
+      {
+        ex: ttl,
+      }
+    );
+  }
+
+  // 4. Write metadata last
+  const metadata = {
+    totalPages,
+    totalItems,
+    pageSize: SPOTLIGHT_PAGE_SIZE,
+    updatedAt: new Date(),
+  };
+
+  await redis.set(
+    `${baseKey}:meta`,
+    JSON.stringify(metadata),
+    {
+      ex: ttl,
+    }
+  );
+
+  return metadata;
 };
 
 export default cacheSpotlightPerformances;
